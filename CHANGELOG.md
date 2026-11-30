@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.10.4 (beta) — test temp-space isolation
+
+Follow-up on field feedback item 6 (test isolation; PR #58, issue #57):
+
+- `tests/conftest.py` redirects the suite's `TMPDIR`/`TEMP`/`TMP` and
+  `tempfile.tempdir` into a private per-run 0700 directory, so concurrent test
+  runs — or a run next to a production process — never share temp paths.
+- The private root stays **short on purpose**: multiprocessing binds its
+  listener socket at `TMPDIR/pymp-*/listener-*` and the kernel caps `sun_path`
+  at 108 bytes; a long private root made `multiprocessing.Manager` fail with
+  EOFError on CI. Fallback to the environment's `TMPDIR` when `/tmp` is
+  unwritable.
+- New regression tests (`tests/test_tmpdir_isolation.py`), including a real
+  `Manager` spawn; the workflow-architect negative test drops its stale fixed
+  `/tmp` probe for unique per-run names.
+- Verified: the full suite (4,132 tests) passes with a completely empty tmpfs
+  mounted on `/tmp`.
+
+No application behaviour changes; docs and the google_mcp provider are
+byte-identical to v0.10.3 apart from the version sites.
+
 ## v0.10.3 (beta) — Monid guard hardening, from private field feedback
 
 Two findings in the Claude Code PreToolUse guard for `monid_run`, reproduced
