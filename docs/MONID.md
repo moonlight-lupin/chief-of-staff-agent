@@ -149,6 +149,14 @@ reservation. Broken or useless results: `monid_dispute` / `monid dispute`.
 Unattended flows (cron, an agent with broad permissions) should prefer the
 guarded Claude Code route, or keep the Hermes route behind per-call approval.
 
+**Stated boundary:** an open reservation authorizes repeated `monid_run` calls
+until it is recorded or released. The bound request identity is what keeps
+retries safe — the same `idempotencyKey`, endpoint and tag must be submitted
+exactly — and Monid's idempotency semantics return the same run instead of
+billing again. A different request body under the same key is a provider-side
+matter; treat the local envelope as an estimate ceiling, not per-request
+signing.
+
 - **It does** keep the budget: envelopes, reservations, the monthly cap, and the
   ledger (a local estimate; your Monid wallet is the bill). It also gives the
   agent the limits for each call, and refuses ungrounded paid data in
