@@ -34,3 +34,4 @@ shared/config/companies/
 .integrations/
 .audit/
 .last_briefing
+ci-tmp/
