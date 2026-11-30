@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.10.5 (beta) — Monid provider binding, multi-company config resolution
+
+Round-2 field feedback, all closed:
+
+- **`provider` is bound into the reservation.** `spend reserve
+  --provider-slug dataforseo` records the data-provider slug (validated
+  `[a-z0-9._-]*`, lower-cased); `run-args` returns it in the `mcp` argument
+  set and the guard requires the submitted `provider` to match exactly —
+  absent, non-string and mismatched values denied. Fail-closed: reservations
+  reserved without the slug (pre-0.10.5) are refused with a re-reserve
+  instruction rather than allowed blind. Found and verified by the reporter.
+- **Daily briefing: the active company config is resolved, not the default
+  path.** The "Read Config" example and the cron prompt now go through
+  `config_loader.load_config(None)` (CHIEF_OF_STAFF_CONFIG override →
+  registry-selected company → default), so multi-company installs resolve the
+  selected company; query templates and jurisdiction packs resolve next to
+  that config.
+- **Path-escape assertion fixed to probe the exact target** (reporter's test
+  observation): the workflow-architect negative test now checks the precise
+  paths it supplies (`../name` resolution and the absolute form).
+- `pytest.ini`: tmp_path retention capped at 2 runs — operator-sandbox dirs
+  can reach several GB and unbounded retention filled the volume during a
+  failing run.
+
+Tests: provider binding (bound/absent/mismatched/non-string/legacy fail-closed
+and slug storage), escape-probe exactness, monid mcp-args shape. Full suite
+green on a disk-backed private TMPDIR.
+
 ## v0.10.4 (beta) — test temp-space isolation
 
 Follow-up on field feedback item 6 (test isolation; PR #58, issue #57):

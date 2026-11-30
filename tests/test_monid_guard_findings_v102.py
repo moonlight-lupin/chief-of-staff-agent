@@ -32,15 +32,17 @@ def config(tmp_path):
 
 
 @pytest.fixture
-def reservation(config):  # config comes from test_spend_envelopes
+def reservation(config):  # config comes from the fixture above
     env = _approved(config, cap=5, endpoints=["allowed"])
-    res = spend.reserve(config, env, "sg-fintech-leads", 0.5, endpoint="allowed")
+    res = spend.reserve(config, env, "sg-fintech-leads", 0.5, endpoint="allowed",
+                        provider_slug="dataforseo")
     return res
 
 
 def _base(reservation, **over):
     args = {"idempotencyKey": reservation["reservation_id"], "maxCost": 0.5,
-            "endpoint": "allowed", "tag": reservation["envelope_id"]}
+            "endpoint": "allowed", "tag": reservation["envelope_id"],
+            "provider": "dataforseo"}
     args.update(over)
     return args
 
@@ -51,6 +53,42 @@ def test_valid_call_passes(config, reservation):
 
 def test_over_budget_still_denied(config, reservation):
     assert monid_guard.check(config, TOOL, _base(reservation, maxCost=0.51)) is not None
+
+
+# ── provider binding (2026-11-30 feedback round 2) ──────────────────────────
+
+def test_wrong_provider_denied(config, reservation):
+    deny = monid_guard.check(config, TOOL, _base(reservation, provider="other provider"))
+    assert deny is not None and "provider" in deny.lower()
+
+
+def test_absent_provider_denied(config, reservation):
+    args = _base(reservation)
+    del args["provider"]
+    deny = monid_guard.check(config, TOOL, args)
+    assert deny is not None and "provider" in deny.lower()
+
+
+def test_non_string_provider_denied(config, reservation):
+    assert monid_guard.check(config, TOOL, _base(reservation, provider=123)) is not None
+
+
+def test_provider_slug_is_stored_on_the_reservation(config, reservation):
+    assert spend._load_ledger(config)["reservations"][reservation["reservation_id"]]["provider_slug"] \
+        == "dataforseo"
+
+
+def test_legacy_reservation_without_slug_is_refused(config):
+    # Reservations made before provider binding carry no slug: fail closed,
+    # whatever the submitted provider.
+    from test_spend_envelopes import config as _config
+    env = _approved(config, cap=5, endpoints=["allowed"])
+    res = spend.reserve(config, env, "sg-fintech-leads", 0.5, endpoint="allowed")
+    assert res["reservation_id"]
+    deny = monid_guard.check(config, TOOL, {"idempotencyKey": res["reservation_id"], "maxCost": 0.5,
+                                            "endpoint": "allowed", "tag": env,
+                                            "provider": "dataforseo"})
+    assert deny is not None and "re-reserve" in deny.lower()
 
 
 # ── finding 1: money parsing ────────────────────────────────────────────────

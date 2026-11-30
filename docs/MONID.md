@@ -93,11 +93,19 @@ page, query or location is a new reservation. That way the repeat key never
 returns an earlier call's run.
 
 ```bash
-spend.py reserve  --envelope <id> --topic <topic> --estimate <price from inspect> --endpoint <endpoint>
+spend.py reserve  --envelope <id> --topic <topic> --estimate <price from inspect> --endpoint <endpoint> \
+  --provider-slug dataforseo
+```
+```
 spend.py run-args --reservation <reservation id>     # the limits the call must carry
 #   ... make the call (below) ...
 spend.py record   --reservation <reservation id> --actual <cost> --run-id <Monid runId>
 ```
+
+Binding rule: whatever slug, endpoint and tag land in the reservation, the
+PreToolUse guard refuses any `monid_run` whose `provider`, `endpoint` or `tag`
+differs from them. Reservations reserved without `--provider-slug` are
+refused at call time (re-reserve to bind one).
 
 `monid_discover` and `monid_inspect` (CLI: `monid discover`, `monid inspect`)
 are free. Always inspect before you reserve: endpoint names and prices change.
@@ -141,7 +149,7 @@ reservation. Broken or useless results: `monid_dispute` / `monid dispute`.
 
 | Route | Spend-envelope enforced? | What enforces it | maxCost semantics | endpoint/tag binding | Retry safety |
 |---|---|---|---|---|---|
-| Claude Code + plugin's `.mcp.json` server | **Yes** | PreToolUse hook (`monid_guard.py`): reservation must be open/valid; `maxCost` finite, non-negative, within the estimate; endpoint and tag must match the reservation exactly | `maxCost` is the upper bound vs the reserved estimate (provider may meter above it — see the table row above) | enforced (exact, absence denied) | `idempotencyKey` = the reservation id |
+| Claude Code + plugin's `.mcp.json` server | **Yes** | PreToolUse hook (`monid_guard.py`): reservation must be open/valid; `maxCost` finite, non-negative, within the estimate (exact); endpoint, tag and provider slug must match the reservation exactly | `maxCost` is the upper bound vs the reserved estimate (provider may meter above it — see the table row above) | enforced (exact, absence denied) | `idempotencyKey` = the reservation id |
 | Monid server the user adds themselves (any host) | No | Not the plugin's connection; the user's own permissions govern it | — | — | — |
 | Hermes native `mcp_servers` entry | **No enforced hook** | the documented `untrusted: true` tool setting makes Hermes ask before each call — an approval control, not a budget hook | `maxCost` per run-args is advisory here | not enforced | `idempotencyKey` still works; reserve + record is convention |
 | Monid CLI fallback | No | No provider-enforced cap or repeat key; `spend.py run-args` CLI rules tell the agent how to behave | estimate only, before the call | `-e` flag; verify before running | no repeat key: treat a timeout as "run happened" — check `runs list` before retrying (rules in `run-args` output) |

@@ -227,7 +227,10 @@ class TestEvidenceRecording:
         data = json.loads(path.read_text())
         assert data["provider"] == "m365"
         assert data["plugin_version"] == "0.9.0"
-        assert data["date"] == datetime.date.today().isoformat()
+        # record_evidence stamps the UTC date; do not assert against the local
+        # date (they differ daily between 16:00 and 24:00 UTC on UTC+8 hosts).
+        expected = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        assert data["date"] == expected
         assert data["checks"]["mail_read"]["status"] == "pass"
 
     def test_never_overwrites_previous_evidence(self, tmp_path):

@@ -483,18 +483,23 @@ def test_write_workflow_refuses_path_escaping_project_root(temp_project):
     config, project, _config_path = temp_project
     arch = _architect()
     base = dict(SAMPLE_TWO_STEP)
-    # A uniquely-named absolute probe: the point is that an absolute target
-    # must never be written, whatever the state of the host temp space.
-    abs_hit = Path(tempfile.gettempdir(), f"arch-abs-{os.getpid()}-{uuid.uuid4().hex[:8]}.yaml")
+    # One probe per attempt, and the assertion checks the EXACT file the code
+    # would write if it ignored the escape check: write_workflow appends
+    # ".yaml" to the name, so "/tmp/…/arch-abs-X" targets …/arch-abs-X.yaml
+    # and "../arch-abs-X" resolves to project.parent/arch-abs-X.yaml.
+    probe = Path(tempfile.gettempdir(), f"arch-abs-{os.getpid()}-{uuid.uuid4().hex[:8]}")
     before = {path.resolve() for path in project.rglob("*")}
-    for bad_name in (f"../{abs_hit.name}", f"/tmp/arch-abs-{uuid.uuid4().hex[:8]}", "foo/../../outside"):
+    stem = probe.with_suffix("")
+    bad_names = (f"../{stem.name}", stem.as_posix(), "foo/../../outside")
+    for bad_name in bad_names:
         draft = dict(base)
         draft["name"] = bad_name
         with pytest.raises(WorkflowError):
             arch.write_workflow(draft, config, confirm=True)
     after = {path.resolve() for path in project.rglob("*")}
     assert after == before
-    assert not abs_hit.exists()
+    assert not (project.parent / probe.name).exists()
+    assert not probe.exists()
     assert not (project / "escape.yaml").exists()
     assert not (project.parent / "outside.yaml").exists()
 

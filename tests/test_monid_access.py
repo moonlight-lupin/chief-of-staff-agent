@@ -27,7 +27,8 @@ ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 
 def _reserve(config, estimate=0.5, endpoint="/serp/google-organic"):  # noqa: F811
     env_id = _approved(config)
-    return env_id, spend.reserve(config, env_id, "sg-fintech-leads", estimate, endpoint=endpoint)
+    return env_id, spend.reserve(config, env_id, "sg-fintech-leads", estimate, endpoint=endpoint,
+                                 provider_slug="dataforseo")
 
 
 # ── run-args ────────────────────────────────────────────────────────────────
@@ -35,7 +36,8 @@ def _reserve(config, estimate=0.5, endpoint="/serp/google-organic"):  # noqa: F8
 def test_mcp_args_carry_cap_key_and_tag(config):  # noqa: F811
     env_id, res = _reserve(config, estimate=0.5)
     args = spend.monid_run_args(config, res["reservation_id"])
-    assert args["mcp"] == {"maxCost": 0.5, "idempotencyKey": res["reservation_id"], "tag": env_id}
+    assert args["mcp"] == {"maxCost": 0.5, "idempotencyKey": res["reservation_id"], "tag": env_id,
+                           "provider": "dataforseo"}
     assert args["endpoint"] == "/serp/google-organic"
 
 

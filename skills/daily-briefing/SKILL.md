@@ -322,13 +322,15 @@ Daily Briefing is normally installed as a Hermes cron job using `delivery.briefi
 
 ```bash
 .venv/bin/python - <<'PY'
-import yaml, pathlib, sys
+import yaml, sys
 sys.path.insert(0, "./shared/scripts")
-from config_loader import get_config_dir
-# Resolves the ACTIVE install's config dir (plugin root from this checkout),
-# never a hard-coded home.
-cfg = yaml.safe_load((get_config_dir() / "company.yaml").read_text())
-print(cfg['delivery']['briefing_time'], cfg['delivery']['timezone'], cfg['delivery']['channel'])
+from config_loader import load_config
+# Resolves the ACTIVE company configuration: CHIEF_OF_STAFF_CONFIG override,
+# the registry-selected company, or this plugin's shared/config/company.yaml.
+cfg = load_config(None, quiet=True)
+if cfg is None:
+    raise SystemExit("no company.yaml resolved — check CHIEF_OF_STAFF_CONFIG / the registry")
+print(cfg["delivery"]["briefing_time"], cfg["delivery"]["timezone"], cfg["delivery"]["channel"])
 PY
 ```
 
@@ -357,9 +359,12 @@ You are running the scheduled Chief of Staff Daily Briefing.
 This cron run is self-contained. Do not rely on conversation history.
 
 Plugin root: <plugin-root> (resolve from the installed plugin; do not assume /root or any home)
-Config file: <plugin-root>/shared/config/company.yaml
-Query templates: <plugin-root>/shared/config/queries.yaml
-Jurisdiction packs: <plugin-root>/shared/config/jurisdictions/ (list the directory; pick the pack whose
+Config file: the ACTIVE company.yaml — resolved by `config_loader.load_config(None)`
+  (honours the CHIEF_OF_STAFF_CONFIG override and the company registry before
+  falling back to <plugin-root>/shared/config/company.yaml; multi-company
+  installs must NOT assume the default path)
+Query templates: next to that config file (shared/config/queries.yaml)
+Jurisdiction packs: <active config dir>/jurisdictions/ (list the directory; pick the pack whose
   file name matches the configured ssic/jurisdiction — never guess a file name)
 Required skill: chief-of-staff:daily-briefing
 
