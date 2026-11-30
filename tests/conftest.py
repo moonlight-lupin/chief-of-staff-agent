@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shared fixtures for chief-of-staff plugin tests."""
 
+import os
 import sys
 import tempfile
 from datetime import date, timedelta
@@ -10,6 +11,27 @@ import pytest
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 SHARED_SCRIPTS = PLUGIN_ROOT / "shared" / "scripts"
+
+# The whole suite gets a private temp directory: everything that resolves
+# TMPDIR (tempfile, gettempdir, subprocess tools, multiprocessing listeners)
+# lands inside a per-run tree, so concurrent runs — or a run next to a
+# production process — cannot share paths. Field finding 2026-11-30: some
+# tests touch temp space implicitly, which read-only shared /tmp made fail.
+# The root must stay SHORT: multiprocessing binds AF_UNIX listener sockets
+# under TMPDIR/pymp-*/listener-*, and the kernel caps sun_path at 108 bytes —
+# a long private root made multiprocessing.Manager EOF on CI. Prefer a unique
+# 0700 dir directly under /tmp; when /tmp is unwritable fall back to the
+# environment's TMPDIR.
+def _private_session_tmp() -> str:
+    try:
+        return tempfile.mkdtemp(prefix=f"cos-tests-{os.getpid()}-", dir="/tmp")
+    except OSError:
+        return tempfile.mkdtemp(prefix="cos-tests-")
+
+
+os.environ["TMPDIR"] = os.environ["TEMP"] = os.environ["TMP"] = _private_session_tmp()
+tempfile.tempdir = os.environ["TMPDIR"]
+
 
 # Ensure shared scripts are importable
 if str(SHARED_SCRIPTS) not in sys.path:
