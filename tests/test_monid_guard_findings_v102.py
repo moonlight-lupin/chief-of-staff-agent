@@ -120,3 +120,11 @@ def test_padded_endpoint_denied(config, reservation):
 
 def test_padded_tag_denied(config, reservation):
     assert monid_guard.check(config, TOOL, _base(reservation, tag=reservation["envelope_id"] + " ")) is not None
+
+
+def test_padded_idempotency_key_denied(config, reservation):
+    # A padded key would reach Monid as a different idempotency key: the run
+    # could repeat against one reservation. The lookup is exact, so it denies.
+    assert monid_guard.check(
+        config, TOOL, {"idempotencyKey": reservation["reservation_id"] + " ", "maxCost": 0.5,
+                       "endpoint": "allowed", "tag": reservation["envelope_id"]}) is not None

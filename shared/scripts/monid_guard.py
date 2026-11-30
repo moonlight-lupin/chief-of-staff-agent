@@ -79,8 +79,10 @@ def check(config: Any, tool_name: str, tool_input: Mapping[str, Any]) -> str | N
                 "Set up budgets first (docs/MONID.md).")
     import spend
 
-    key = str(tool_input.get("idempotencyKey") or "").strip()
-    if not key:
+    # Reservation id must be exact: a padded variant would be transmitted to
+    # Monid as a *different* idempotency key and unlock repeated paid runs.
+    key = tool_input.get("idempotencyKey")
+    if not isinstance(key, str) or not key:
         return ("monid_run needs idempotencyKey set to an open spend reservation: spend.py reserve, then "
                 "spend.py run-args --reservation <id> (docs/MONID.md).")
     try:
