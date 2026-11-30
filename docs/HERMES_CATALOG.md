@@ -86,7 +86,7 @@ tier: community
 category: automation
 requires_hermes: ">=0.23.0"
 docs_url: https://github.com/moonlight-lupin/chief-of-staff-agent#readme
-version: "0.10.0"
+version: "0.10.1"
 readme: true
 capabilities:
   provides_tools: [cos_capabilities, cos_daily, cos_review_queue, cos_preview, cos_pipeline, cos_spend_status]

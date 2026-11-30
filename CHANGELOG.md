@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## v0.10.1 (beta) — Monid as the preferred paid-data route
+
+Paid data, DataForSEO first, now goes through Monid: its MCP server first and
+the Monid CLI as a fallback.
+- The Claude Code package ships the Monid connection (OAuth, URL only).
+- A budget guard refuses any paid `monid_run` on that connection outside an
+  approved reservation.
+- `chief_of_staff.py monid-setup` gives Hermes and Claude Code users the exact
+  steps.
+
+Monid sign-up links are the author's disclosed referral link. Details below.
 
 ### Monid as the preferred paid-data route
 
