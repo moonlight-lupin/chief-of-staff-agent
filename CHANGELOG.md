@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.10.3 (beta) — Monid guard hardening, from private field feedback
+
+Two findings in the Claude Code PreToolUse guard for `monid_run`, reproduced
+and closed (reported privately on 2026-11-30 against the Monid integration;
+findings 1 and 2 concern the spending-control boundary):
+
+- **`maxCost` is now strict money.** The old check parsed with `float()` and
+  compared with `>`: `NaN` parsed and then compared False against everything,
+  and negative values slipped under any positive reservation. Parsed as a
+  `Decimal` now: finite, non-negative, booleans refused, within the reserved
+  estimate. Zero stays valid (it can only narrow a run). String forms
+  (`"0.50"`) still parse.
+- **`endpoint` and `tag` are bound to the reservation.** The guard previously
+  checked only the reservation id and the cost ceiling, so a valid reservation
+  could be aimed at any endpoint or tagged into any bucket. Both submitted
+  fields must now match the reservation exactly; absence is a denial too.
+- **Route-by-route guard matrix in `docs/MONID.md`** (Claude Code plugin
+  route: enforced; self-added servers: not; Hermes native entry: approval
+  control, not a budget hook; CLI fallback: no cap or repeat key — rules in
+  the `run-args` output).
+- **Daily briefing skill: install-independent and write-scope-precise.**
+  Hard-coded `/root/...` plugin paths replaced with config-resolved
+  placeholders; the one installation's account-specific credential advice
+  removed from generic instructions; jurisdiction pack picked by listing the
+  directory instead of guessing a filename; an explicit write-scope section
+  (sources always read-only; the temporary run envelope and the generated
+  archive section are the only permitted writes; cache freshness must be
+  labelled as such).
+- Tests: `test_monid_guard_findings_v102.py` — 29 cases pinning both findings
+  (invalid and hostile `maxCost` forms, endpoint/tag wrong/absent/valid).
+  Full suite: 4127 passed.
+
+The reporter's two questions are answered inline in `docs/MONID.md`'s matrix:
+endpoint/tag binding **is** an enforcement boundary, and invalid cost values
+are refused locally regardless of provider-side validation.
+
 ## v0.10.2 (beta) — google_mcp: live verification and connection fixes
 
 First live verification of the google_mcp provider (Gmail, Calendar, Drive

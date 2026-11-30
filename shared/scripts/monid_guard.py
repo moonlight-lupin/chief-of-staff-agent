@@ -7,17 +7,27 @@ budget reservation (docs/MONID.md):
 
 * ``idempotencyKey`` names an open reservation on a still-valid, unexhausted,
   USD ``monid`` envelope of this install (``spend.monid_run_args``);
-* ``maxCost`` is present and no higher than that reservation's estimate.
+* ``maxCost`` is present, a finite non-negative number, and no higher than
+  that reservation's estimate;
+* ``endpoint`` and ``tag`` are present and exactly what the reservation
+  carries: the run must go to the reserved endpoint and be tagged with the
+  reservation's envelope, or it is denied.
 
 Anything else is denied before the call reaches Monid. Errors deny too: the
 guard fails closed. It governs only the plugin-bundled server
 (``mcp__plugin_chief-of-staff_monid__*``); a Monid server the user added
 themselves is theirs to govern.
+
+Findings 2026-11-30 (private field report): float('NaN') slipped through the
+old ceiling check (NaN compares False) and negative values slipped under it;
+the endpoint and tag were never compared. Both fixed here and pinned in
+tests/test_monid_guard_findings_v102.py.
 """
 from __future__ import annotations
 
 import json
 import sys
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -26,6 +36,38 @@ if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
 GUARDED_TOOLS = frozenset({"mcp__plugin_chief-of-staff_monid__monid_run"})
+
+_DEC_EPSILON = Decimal("0.000000001")
+
+
+def _dec_display(value: Decimal) -> str:
+    text = format(value.normalize(), "f")
+    return text or "0"
+
+
+def _max_cost_deny(cap_raw: Any, reserved: Decimal) -> str | None:
+    """Deny text for an invalid or over-reserved ``maxCost``; None when it passes.
+
+    Money parses as a Decimal and must be finite, at least zero, and within
+    the reservation's estimate.
+    """
+    if cap_raw is None or (isinstance(cap_raw, str) and not cap_raw.strip()):
+        return f"monid_run needs maxCost (at most {_dec_display(reserved)} USD, the reserved estimate)."
+    if isinstance(cap_raw, bool):
+        return "maxCost must be a number (true/false are not money)."
+    text = str(cap_raw) if isinstance(cap_raw, (int, float)) else str(cap_raw).strip()
+    try:
+        value = Decimal(text)
+    except (InvalidOperation, ValueError, TypeError):
+        return "maxCost must be a number."
+    if not value.is_finite():
+        return "maxCost must be a finite number (NaN and infinities are refused)."
+    if value < 0:
+        return f"maxCost cannot be negative (got {value})."
+    if value > reserved + _DEC_EPSILON:
+        return (f"maxCost {cap_raw} is above the reserved {_dec_display(reserved)} USD; reserve more "
+                f"or lower maxCost.")
+    return None
 
 
 def check(config: Any, tool_name: str, tool_input: Mapping[str, Any]) -> str | None:
@@ -45,15 +87,29 @@ def check(config: Any, tool_name: str, tool_input: Mapping[str, Any]) -> str | N
         limits = spend.monid_run_args(config, key)
     except spend.SpendError as exc:
         return f"no open, spendable reservation {key}: {exc}. Reserve again within an approved envelope."
-    cap = tool_input.get("maxCost")
-    if cap is None:
-        return f"monid_run needs maxCost (at most {limits['mcp']['maxCost']} USD, the reserved estimate)."
-    try:
-        if float(cap) > float(limits["mcp"]["maxCost"]) + 1e-9:
-            return (f"maxCost {cap} is above the reserved {limits['mcp']['maxCost']} USD; reserve more "
-                    f"or lower maxCost.")
-    except (TypeError, ValueError):
-        return "maxCost must be a number."
+
+    mcp = limits["mcp"] if isinstance(limits.get("mcp"), Mapping) else {}
+    deny = _max_cost_deny(tool_input.get("maxCost"), Decimal(str(mcp.get("maxCost") or "0")))
+    if deny:
+        return deny
+
+    # The run must go where the reservation says: exact endpoint and tag,
+    # absence included (measured finding 2026-11-30 — neither was compared).
+    endpoint = str(limits.get("endpoint") or "")
+    submitted_endpoint = tool_input.get("endpoint")
+    if submitted_endpoint is None or not str(submitted_endpoint).strip():
+        return (f"monid_run must carry the reserved endpoint '{endpoint}' — spend.py run-args "
+                f"--reservation {key} prints the exact arguments.")
+    if str(submitted_endpoint).strip() != endpoint:
+        return (f"endpoint '{submitted_endpoint}' does not match the reserved endpoint '{endpoint}'; "
+                f"release this reservation and reserve the run you mean to make.")
+    tag = str(mcp.get("tag") or "")
+    submitted_tag = tool_input.get("tag")
+    if submitted_tag is None or not str(submitted_tag).strip():
+        return (f"monid_run must carry the reservation's tag '{tag}' (the envelope id, so the run is "
+                f"findable and billed to that budget).")
+    if str(submitted_tag).strip() != tag:
+        return (f"tag '{submitted_tag}' does not match the reservation's envelope tag '{tag}'.")
     return None
 
 
