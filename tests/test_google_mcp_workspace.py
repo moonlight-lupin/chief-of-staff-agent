@@ -213,7 +213,8 @@ class TestRequestShape:
         assert h["Authorization"] == f"Bearer {TOKEN}"
         assert h["Content-Type"] == "application/json"
         assert h["Accept"] == "application/json, text/event-stream"
-        assert h["MCP-Protocol-Version"] == "2026-07-28"
+        # Measured 2026-11-30: the live servers reject MCP-Protocol-Version.
+        assert "MCP-Protocol-Version" not in h
 
     def test_endpoints_per_product(self, client, http):
         http.add(ok({"events": []}), ok({"files": []}))
@@ -234,7 +235,9 @@ class TestRequestShape:
         assert params["name"] == "list_labels"
         assert params["arguments"] == {}
         meta = params["_meta"]
-        assert meta["io.modelcontextprotocol/protocolVersion"] == "2026-07-28"
+        # Measured 2026-11-30: protocolVersion in _meta draws -32020 and is not
+        # part of today's live contract; capability + clientInfo are required.
+        assert "io.modelcontextprotocol/protocolVersion" not in meta
         assert meta["io.modelcontextprotocol/clientInfo"] == {
             "name": "Chief of Staff", "version": chief_of_staff.VERSION}
         assert meta["io.modelcontextprotocol/clientCapabilities"] == {"elicitation": {"form": {}}}
@@ -1008,7 +1011,9 @@ class TestAuth:
         kwargs = creds.factory.call_args.kwargs
         assert sorted(kwargs["scopes"]) == sorted([
             "https://www.googleapis.com/auth/gmail.modify",
-            "https://www.googleapis.com/auth/calendar.events",
+            # Measured 2026-11-30: the deployment's delegation list carries full
+            # `calendar` (a superset); `calendar.events` fails the whole mint.
+            "https://www.googleapis.com/auth/calendar",
             "https://www.googleapis.com/auth/drive"])
         assert kwargs["delegate_email"] == DELEGATE
         assert kwargs["service_account_path"].endswith("sa.json")

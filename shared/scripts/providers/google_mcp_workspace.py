@@ -25,7 +25,11 @@ with domain-wide delegation — the same ``google:`` block and key routes as
   Drive untrash (no tool) and contacts (not on these servers).
 
 Tool names and fields follow Google's Workspace MCP tool reference
-(retrieved 2026-11-27). Nothing here has run against a real account yet.
+(retrieved 2026-11-27). Live connection verified 2026-11-30 against
+gmailmcp/calendarmcp/drivemcp on a service account with domain-wide
+delegation: labels, search, draft creation and Drive search all answered.
+Live-dialect approval prompts and the consent flow are documented in
+docs/google-mcp-live-connection.md.
 """
 from __future__ import annotations
 
@@ -68,7 +72,12 @@ PROVIDER = "google_mcp"
 # The minimal scopes covering every mapped tool (Google's per-tool scope lists).
 SCOPES: tuple[str, ...] = (
     "https://www.googleapis.com/auth/gmail.modify",
-    "https://www.googleapis.com/auth/calendar.events",
+    # LOCAL PATCH 2026-11-30 (Phronesis): upstream requests calendar.events, which
+    # is NOT in this service account's Admin-console delegation list, and Google
+    # refuses the whole token mint if one requested scope is missing (verified
+    # live: unauthorized_client). Full `calendar` IS delegated (google_api.py
+    # path) and is a superset. Revert once calendar.events is whitelisted.
+    "https://www.googleapis.com/auth/calendar",
     "https://www.googleapis.com/auth/drive",
 )
 
