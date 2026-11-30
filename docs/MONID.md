@@ -11,7 +11,7 @@ There are two ways in. Use them in this order.
 
 | Route | Use | Why |
 |---|---|---|
-| **Monid MCP tools** (`monid_discover`, `monid_inspect`, `monid_run`, `monid_get_run`) | **Preferred** | `monid_run` takes three limits:<br>• `maxCost` refuses a run estimated above the reserved amount, before anything is charged;<br>• `idempotencyKey` makes a repeated call (after a timeout, say) return the same run instead of paying twice;<br>• `tag` groups runs by budget. |
+| **Monid MCP tools** (`monid_discover`, `monid_inspect`, `monid_run`, `monid_get_run`) | **Preferred** | `monid_run` takes three limits:<br>• `maxCost` refuses a run whose *estimate* is above the reserved amount, before anything is charged (metered and per-result endpoints can still bill above it, so keep result sizes small);<br>• `idempotencyKey` makes a repeated call (after a timeout, say) return the same run instead of paying twice;<br>• `tag` groups runs by budget. |
 | **Monid CLI** (`monid`, npm `@monid-ai/cli`, Node 20+) | Fallback, when the agent has no Monid MCP connection | Same catalog and wallet, but `monid run` has **no cost cap and no repeat key**, so the rules below replace them. |
 
 Other routes to the same data are not used unless you ask for them by name.
@@ -28,9 +28,17 @@ you're in. It writes nothing.
    `https://mcp.monid.ai/v1` (Streamable HTTP). It signs in with **OAuth in
    the browser**, so no key goes in any file:
    - **Claude Code.** This plugin ships a `.mcp.json` that adds the server when
-     the plugin is enabled. Sign in once: type `/mcp`, select `monid`, then
-     **Authenticate**. Without the plugin package, run
-     `claude mcp add --transport http monid https://mcp.monid.ai/v1`.
+     the plugin is enabled. It is listed in `/mcp` as
+     `plugin:chief-of-staff:monid`. Sign in once: select it, then
+     **Authenticate**.
+     - **Spending is guarded.** The plugin's hook refuses any `monid_run` on
+       that connection unless it carries an open reservation's
+       `idempotencyKey` and a `maxCost` within it. So signing in doesn't let
+       the agent spend outside your approved budgets.
+     - **Already have your own `monid` server?** Keep one of the two; a server
+       you added yourself isn't guarded by the plugin.
+     - **Without the plugin package:**
+       `claude mcp add --transport http monid https://mcp.monid.ai/v1`.
    - **Hermes.** A native Hermes plugin can't add MCP servers, so add this to
      your `config.yaml`:
 
@@ -74,6 +82,10 @@ you're in. It writes nothing.
 
 ## Every paid call
 
+One reservation covers exactly one `monid_run` call with one input: a second
+page, query or location is a new reservation. That way the repeat key never
+returns an earlier call's run.
+
 ```bash
 spend.py reserve  --envelope <id> --topic <topic> --estimate <price from inspect> --endpoint <endpoint>
 spend.py run-args --reservation <reservation id>     # the limits the call must carry
@@ -93,7 +105,10 @@ monid_run(provider=<from inspect>, endpoint=<endpoint>, input={...},
 
 If the call is still running, poll it with `monid_get_run`. If it times out,
 call `monid_run` again with **the same** `idempotencyKey`: you get the same run
-back, not a second charge.
+back, not a second charge. **Never `release` and re-reserve after a timeout**:
+a new reservation is a new key, so Monid would run and charge again. First find
+the run (`monid_list_runs` with the envelope id as `tag`), then `record` it.
+Release only a reservation that never reached `monid_run`.
 
 **CLI (fallback).** The CLI cannot enforce the reservation, so:
 

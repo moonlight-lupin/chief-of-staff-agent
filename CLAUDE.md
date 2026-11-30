@@ -224,8 +224,8 @@ only as a fallback ([`docs/MONID.md`](docs/MONID.md)):
 - Pass `spend.py run-args`'s `maxCost`, `idempotencyKey` and `tag` to every
   `monid_run`.
 - Never re-run a CLI call that timed out: check `monid runs list` first.
-- Never route DataForSEO or other paid data through another provider unless
-  the user named it.
+- Never route DataForSEO data through another provider unless the user named
+  it. An approved envelope for that provider counts as naming it.
 
 ## Hosted cloud sessions
 

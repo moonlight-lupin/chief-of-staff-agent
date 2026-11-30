@@ -28,6 +28,21 @@
   rules that replace them: run only within the reserved price, and never
   re-run a call that timed out.
 - **`doctor`** reports whether the Monid CLI is installed. It never reads keys.
+- **Budget guard for Claude Code.** A PreToolUse hook
+  (`.claude-plugin/hooks.json`, `shared/scripts/monid_guard.py`) refuses any
+  `monid_run` on the plugin's own Monid connection unless both hold:
+  - its `idempotencyKey` names an open reservation on an approved, unexpired,
+    unexhausted USD `monid` envelope;
+  - its `maxCost` is within that reservation.
+
+  It fails closed: no venv or an error means no call. A Monid server you added
+  yourself is not affected.
+- **`spend.py run-args`** now also refuses an expired, exhausted, non-Monid or
+  non-USD envelope. Monid prices are in USD.
+- **`monid-setup`** detects a Hermes install from its home folder, and accepts
+  `--agent hermes|claude-code`.
+- **One reservation covers one `monid_run`.** Never release and re-reserve
+  after a timeout: look up the run by its tag first.
 - **Skills:**
   - seo-tracker, prospecting and competitor-watch point at the preferred
     route and `run-args`.

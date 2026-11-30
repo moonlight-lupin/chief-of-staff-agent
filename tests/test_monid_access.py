@@ -171,3 +171,160 @@ def test_setup_summary_is_human_readable_and_writes_nothing(monkeypatch, capsys,
     out = _setup(monkeypatch, capsys, "--summary", hermes=True)
     assert "hermes mcp login monid" in out and "mcp.monid.ai" in out
     assert list(tmp_path.iterdir()) == []
+
+
+# ── review regressions ──────────────────────────────────────────────────────
+
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+
+def test_run_args_refuses_an_expired_envelope(config, monkeypatch):  # noqa: F811
+    _, res = _reserve(config)
+    later = datetime.now(timezone.utc) + timedelta(days=400)
+    monkeypatch.setattr(spend, "_now", lambda: later)
+    with pytest.raises(spend.SpendRefused) as exc:
+        spend.monid_run_args(config, res["reservation_id"])
+    assert exc.value.code == "expired"
+
+
+def test_run_args_refuses_an_exhausted_envelope(config):  # noqa: F811
+    env_id = _approved(config, cap=50)
+    first = spend.reserve(config, env_id, "sg-fintech-leads", 1, endpoint="serp")
+    second = spend.reserve(config, env_id, "sg-fintech-leads", 1, endpoint="serp")
+    spend.record(config, first["reservation_id"], actual=1000)          # overrun exhausts it
+    with pytest.raises(spend.SpendRefused) as exc:
+        spend.monid_run_args(config, second["reservation_id"])
+    assert exc.value.code == "cap_exceeded"
+
+
+def test_run_args_refuses_a_non_monid_envelope(tmp_path):
+    from test_notion_mirror import _config
+    import state_db
+
+    cfg = _config(tmp_path, notion="spend:\n  currency: USD\n  exa:\n    monthly_cap: 100\n")
+    env = spend.propose(cfg, "exa", "p", "topic-a", 10, "USD")
+    state_db.approve_pending_action(cfg, env["id"], approver="op", reason="ok")
+    res = spend.reserve(cfg, env["id"], "topic-a", 1, endpoint="/search")
+    with pytest.raises(spend.SpendRefused) as exc:
+        spend.monid_run_args(cfg, res["reservation_id"])
+    assert exc.value.code == "not_monid"
+
+
+def test_run_args_refuses_a_non_usd_envelope(tmp_path):
+    from test_notion_mirror import _config
+    import state_db
+
+    cfg = _config(tmp_path, notion="spend:\n  currency: SGD\n  monid:\n    monthly_cap: 100\n")
+    env = spend.propose(cfg, "monid", "p", "topic-a", 10, "SGD")
+    state_db.approve_pending_action(cfg, env["id"], approver="op", reason="ok")
+    res = spend.reserve(cfg, env["id"], "topic-a", 1, endpoint="/serp")
+    with pytest.raises(spend.SpendRefused) as exc:
+        spend.monid_run_args(cfg, res["reservation_id"])
+    assert exc.value.code == "currency_mismatch" and "USD" in exc.value.message
+
+
+def test_run_args_reports_currency(config):  # noqa: F811
+    _, res = _reserve(config)
+    assert spend.monid_run_args(config, res["reservation_id"])["currency"] == "USD"
+
+
+# ── the Claude Code guard on the plugin's own Monid connection ──────────────
+
+import monid_guard  # noqa: E402
+
+PLUGIN_TOOL = "mcp__plugin_chief-of-staff_monid__monid_run"
+
+
+def test_guard_allows_a_run_inside_its_reservation(config):  # noqa: F811
+    env_id, res = _reserve(config, estimate=0.5)
+    reason = monid_guard.check(config, PLUGIN_TOOL, {"provider": "dataforseo", "endpoint": "/serp/google-organic",
+                                                     "maxCost": 0.5, "idempotencyKey": res["reservation_id"],
+                                                     "tag": env_id})
+    assert reason is None
+
+
+@pytest.mark.parametrize("change, word", [
+    ({"idempotencyKey": None}, "reservation"),
+    ({"idempotencyKey": "res_made_up"}, "reservation"),
+    ({"maxCost": None}, "maxCost"),
+    ({"maxCost": 0.51}, "maxCost"),
+])
+def test_guard_denies_runs_outside_a_reservation(config, change, word):  # noqa: F811
+    env_id, res = _reserve(config, estimate=0.5)
+    tool_input = {"provider": "dataforseo", "endpoint": "/serp/google-organic", "maxCost": 0.5,
+                  "idempotencyKey": res["reservation_id"], "tag": env_id}
+    tool_input.update(change)
+    tool_input = {k: v for k, v in tool_input.items() if v is not None}
+    reason = monid_guard.check(config, PLUGIN_TOOL, tool_input)
+    assert reason and word in reason
+
+
+def test_guard_denies_after_the_reservation_was_recorded(config):  # noqa: F811
+    env_id, res = _reserve(config)
+    spend.record(config, res["reservation_id"], actual=0.4, run_id="r1")
+    assert monid_guard.check(config, PLUGIN_TOOL, {"maxCost": 0.5, "idempotencyKey": res["reservation_id"]})
+
+
+def test_guard_denies_without_a_configured_install():
+    assert "Chief of Staff" in monid_guard.check(None, PLUGIN_TOOL, {"maxCost": 1, "idempotencyKey": "x"})
+
+
+def test_guard_ignores_other_tools(config):  # noqa: F811
+    assert monid_guard.check(config, "mcp__plugin_chief-of-staff_monid__monid_discover", {}) is None
+
+
+def test_guard_main_emits_a_deny_decision_and_fails_closed(monkeypatch, capsys):
+    import io
+
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"tool_name": PLUGIN_TOOL, "tool_input": {}})))
+    monkeypatch.setattr(monid_guard, "_load_config", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert monid_guard.main() == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_plugin_ships_the_guard_hook():
+    manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+    hooks = json.loads((ROOT / manifest["hooks"].removeprefix("./")).read_text())
+    pre = hooks["hooks"]["PreToolUse"]
+    assert any(PLUGIN_TOOL in entry["matcher"] for entry in pre)
+    command = pre[0]["hooks"][0]["command"]
+    assert "monid_guard" in command and "CLAUDE_PLUGIN_ROOT" in command
+
+
+def test_guard_wrapper_fails_closed_without_the_venv(tmp_path):
+    import shutil
+    import subprocess
+
+    fake = tmp_path / "plugin"
+    (fake / "shared" / "scripts").mkdir(parents=True)
+    shutil.copy(ROOT / "shared" / "scripts" / "monid_guard.sh", fake / "shared" / "scripts")
+    r = subprocess.run(["sh", str(fake / "shared" / "scripts" / "monid_guard.sh")], input="{}",
+                       capture_output=True, text=True, env={"CLAUDE_PLUGIN_ROOT": str(fake), "PATH": "/usr/bin:/bin"})
+    assert r.returncode == 2 and "venv" in r.stderr
+
+
+# ── setup detection ─────────────────────────────────────────────────────────
+
+def test_setup_detects_a_hermes_install_from_its_home(monkeypatch, capsys, tmp_path):
+    import chief_of_staff
+    import plugin_secrets
+
+    home = tmp_path / "hermes"
+    (home / "plugins").mkdir(parents=True)
+    (home / "config.yaml").write_text("{}")
+    monkeypatch.setattr(plugin_secrets, "under_hermes", lambda: False)
+    monkeypatch.setenv("CHIEF_OF_STAFF_HERMES_HOME", str(home))
+    assert chief_of_staff.main(["monid-setup"]) == 0
+    assert json.loads(capsys.readouterr().out)["agent"] == "hermes"
+
+
+def test_setup_agent_flag_overrides(monkeypatch, capsys):
+    import chief_of_staff
+    import plugin_secrets
+
+    monkeypatch.setattr(plugin_secrets, "under_hermes", lambda: True)
+    assert chief_of_staff.main(["monid-setup", "--agent", "claude-code"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["agent"] == "claude-code"
+    assert "plugin:chief-of-staff:monid" in " ".join(out["steps"])

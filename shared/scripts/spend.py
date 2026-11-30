@@ -331,13 +331,26 @@ def monid_run_args(config: Any, reservation_id: str) -> dict[str, Any]:
     again; ``tag`` is the envelope id, to find the runs later.
     The CLI has neither a cost cap nor a repeat key, so its rules replace them.
     """
-    res = (_load_ledger(config).get("reservations") or {}).get(reservation_id)
+    ledger = _load_ledger(config)
+    res = (ledger.get("reservations") or {}).get(reservation_id)
     if res is None:
         raise SpendError(f"unknown reservation {reservation_id}")
     if res.get("status") != "open":
         raise SpendError(f"reservation {reservation_id} is not open ({res.get('status')}); reserve again")
+    if res.get("provider") != "monid":
+        raise SpendRefused("not_monid", f"reservation {reservation_id} is for {res.get('provider')}, not monid")
+    # The envelope must still be spendable now: approved, signed, unexpired, untampered.
+    env = _valid_envelope(config, str(res.get("envelope_id")))
+    if (ledger.get("exhausted") or {}).get(env["id"]):
+        raise SpendRefused("cap_exceeded", f"envelope {env['id']} is exhausted; propose a new one")
+    currency = str((env.get("payload") or {}).get("currency") or "").upper()
+    if currency != "USD":
+        raise SpendRefused("currency_mismatch",
+                           f"Monid prices and maxCost are in USD; envelope {env['id']} is in {currency or '?'}. "
+                           f"Use a USD envelope for monid (spend.currency: USD).")
     endpoint = str(res.get("endpoint") or "")
     return {
+        "currency": "USD",
         "reservation_id": reservation_id,
         "envelope_id": res.get("envelope_id"),
         "provider_hint": "pass the provider slug from monid_inspect (e.g. dataforseo)",

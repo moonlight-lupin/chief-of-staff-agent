@@ -34,8 +34,12 @@ def plan(under_hermes: bool) -> dict[str, Any]:
     else:
         agent = "claude-code"
         steps = [
-            "This plugin's .mcp.json already adds the Monid server (https://mcp.monid.ai/v1) when the plugin is enabled.",
-            "Sign in: open Claude Code, type /mcp, select monid, then Authenticate and finish in the browser.",
+            "This plugin's .mcp.json adds the Monid server (https://mcp.monid.ai/v1) when the plugin is enabled. "
+            "In /mcp it is listed as plugin:chief-of-staff:monid.",
+            "Sign in: open Claude Code, type /mcp, select plugin:chief-of-staff:monid, then Authenticate.",
+            "Its monid_run is guarded: each call must carry an open reservation's idempotencyKey and maxCost "
+            "(spend.py run-args), or the plugin's hook refuses it.",
+            "Already have your own 'monid' server? Keep one: disable the plugin's in /mcp, or remove yours.",
             f"Not using the plugin package? Add it yourself: claude mcp add --transport http monid {MONID_MCP_URL}",
         ]
         config_yaml = ""
@@ -68,3 +72,27 @@ def render(p: dict[str, Any]) -> str:
     lines += ["", "  Fallback, the Monid CLI:", *(f"    - {s}" for s in p["cli_fallback"]),
               "", "  Then:", *(f"    - {s}" for s in p["then"])]
     return "\n".join(lines)
+
+
+def _detect_hermes(agent: str | None) -> bool:
+    if agent:
+        return agent == "hermes"
+    import plugin_secrets
+
+    if plugin_secrets.under_hermes():
+        return True
+    try:
+        from config_loader import get_hermes_home
+
+        return (get_hermes_home() / "config.yaml").is_file()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def cli(args: Any) -> int:
+    """``chief_of_staff.py monid-setup [--agent ...] [--summary]``. Prints; writes nothing."""
+    import json
+
+    p = plan(_detect_hermes(getattr(args, "agent", None)))
+    print(render(p) if getattr(args, "summary", False) else json.dumps(p, indent=2))
+    return 0

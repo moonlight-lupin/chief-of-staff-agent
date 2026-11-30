@@ -1722,13 +1722,8 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
 
 
 def cmd_monid_setup(args: argparse.Namespace) -> int:
-    """Print the steps to connect Monid's MCP server in this agent (docs/MONID.md)."""
     import monid_setup
-    import plugin_secrets
-
-    plan = monid_setup.plan(plugin_secrets.under_hermes())
-    print(monid_setup.render(plan) if getattr(args, "summary", False) else json.dumps(plan, indent=2))
-    return 0
+    return monid_setup.cli(args)
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
@@ -2326,6 +2321,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     monid = sub.add_parser("monid-setup", help="How to connect Monid (paid data) in this agent; writes nothing")
     monid.add_argument("--summary", action="store_true", help="Human-readable steps")
+    monid.add_argument("--agent", choices=["hermes", "claude-code"], help="Override agent detection")
     monid.set_defaults(func=cmd_monid_setup)
 
     demo = sub.add_parser(
