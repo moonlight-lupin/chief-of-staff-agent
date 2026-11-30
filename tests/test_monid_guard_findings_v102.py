@@ -16,13 +16,19 @@ binding to the reservation (absent = denied).
 """
 from __future__ import annotations
 
-import pytest
 
 import monid_guard
 import spend
-from test_spend_envelopes import _approved, config  # noqa: F401 - pytest fixtures
+import pytest
+from test_notion_mirror import _config
+from test_spend_envelopes import SPEND, _approved
 
 TOOL = "mcp__plugin_chief-of-staff_monid__monid_run"
+
+
+@pytest.fixture
+def config(tmp_path):
+    return _config(tmp_path, notion=SPEND)
 
 
 @pytest.fixture
@@ -98,3 +104,19 @@ def test_absent_tag_denied(config, reservation):
     del args["tag"]
     deny = monid_guard.check(config, TOOL, args)
     assert deny is not None and "tag" in deny.lower()
+
+
+def test_exact_ceiling_no_tolerance_window(config, reservation):
+    # The reserved value is provider-rounded; anything above it is refused, so
+    # no +epsilon window lets a zero-dollar (or any) reservation widen.
+    assert monid_guard.check(config, TOOL, _base(reservation, maxCost=0.5)) is None
+    assert monid_guard.check(config, TOOL,
+                             _base(reservation, maxCost="0.5000000001")) is not None
+
+
+def test_padded_endpoint_denied(config, reservation):
+    assert monid_guard.check(config, TOOL, _base(reservation, endpoint=" allowed ")) is not None
+
+
+def test_padded_tag_denied(config, reservation):
+    assert monid_guard.check(config, TOOL, _base(reservation, tag=reservation["envelope_id"] + " ")) is not None

@@ -23,10 +23,11 @@ Read-only. Every mutation routes to its source skill with explicit user confirma
 - **Always read-only:** Gmail, Calendar, the source YAML files (pipeline,
   deadlines, jurisdiction packs), and every other data source the briefing
   reads. Never modify, move, or delete them.
-- **Permitted writes (and only these):** the temporary JSON envelope a
-  provider run produces (in `TMPDIR`), and the generated section merged into
-  the local briefing archive (`paths.project_root`/`briefing.md`) as described
-  in the archive-merge step. Operator-configured source exclusions and
+- **Permitted writes (and only these):** the archive-merge section envelope at
+  `<project_root>/.cos-tmp/briefing-sections.json` (the archive-merge step
+  creates and deletes it), and the generated section merged into the local
+  briefing archive (`paths.project_root`/`briefing.md`) through
+  `briefing_attribution.py merge`. Operator-configured source exclusions and
   per-source failures must still be reflected in the final health status.
 
 A cron run that refreshed its local archive earlier the same day must not
@@ -321,13 +322,12 @@ Daily Briefing is normally installed as a Hermes cron job using `delivery.briefi
 
 ```bash
 .venv/bin/python - <<'PY'
-import yaml, pathlib
-# Resolve the plugin root from the entrypoint's own location, never a
-# hard-coded home: this file lives at <plugin-root>/shared/scripts/.
-import chief_of_staff
-cfg = yaml.safe_load(
-    pathlib.Path(chief_of_staff.__file__).resolve().parents[1]
-    .joinpath("shared/config/company.yaml").read_text())
+import yaml, pathlib, sys
+sys.path.insert(0, "./shared/scripts")
+from config_loader import get_config_dir
+# Resolves the ACTIVE install's config dir (plugin root from this checkout),
+# never a hard-coded home.
+cfg = yaml.safe_load((get_config_dir() / "company.yaml").read_text())
 print(cfg['delivery']['briefing_time'], cfg['delivery']['timezone'], cfg['delivery']['channel'])
 PY
 ```
@@ -348,10 +348,10 @@ Example for `20:00`:
 
 ### 3. Create the Cron Job
 
-Use the Hermes cron CLI. If your installed CLI flags differ, run `hermes cron create --help` and preserve the schedule, skills, delivery channel, workdir, and prompt file.
+Use the Hermes cron CLI. If your installed CLI flags differ, run `hermes cron create --help` and preserve the schedule, skills, delivery channel, workdir, and prompt file. Substitute `<plugin-root>` with this install's resolved plugin root and run the two commands from it.
 
 ```bash
-cat > /tmp/chief-of-staff-daily-briefing.prompt <<'PROMPT'
+cat > "$TMPDIR/chief-of-staff-daily-briefing.prompt" <<'PROMPT'
 You are running the scheduled Chief of Staff Daily Briefing.
 
 This cron run is self-contained. Do not rely on conversation history.
