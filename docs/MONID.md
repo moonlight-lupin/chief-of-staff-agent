@@ -137,6 +137,26 @@ reservation. Broken or useless results: `monid_dispute` / `monid dispute`.
 
 ## What the plugin does and doesn't do
 
+### Guard coverage by route (as of v0.10.3)
+
+| Route | Spend-envelope enforced? | What enforces it | maxCost semantics | endpoint/tag binding | Retry safety |
+|---|---|---|---|---|---|
+| Claude Code + plugin's `.mcp.json` server | **Yes** | PreToolUse hook (`monid_guard.py`): reservation must be open/valid; `maxCost` finite, non-negative, within the estimate; endpoint and tag must match the reservation exactly | `maxCost` is the upper bound vs the reserved estimate (provider may meter above it — see the table row above) | enforced (exact, absence denied) | `idempotencyKey` = the reservation id |
+| Monid server the user adds themselves (any host) | No | Not the plugin's connection; the user's own permissions govern it | — | — | — |
+| Hermes native `mcp_servers` entry | **No enforced hook** | the documented `untrusted: true` tool setting makes Hermes ask before each call — an approval control, not a budget hook | `maxCost` per run-args is advisory here | not enforced | `idempotencyKey` still works; reserve + record is convention |
+| Monid CLI fallback | No | No provider-enforced cap or repeat key; `spend.py run-args` CLI rules tell the agent how to behave | estimate only, before the call | `-e` flag; verify before running | no repeat key: treat a timeout as "run happened" — check `runs list` before retrying (rules in `run-args` output) |
+
+Unattended flows (cron, an agent with broad permissions) should prefer the
+guarded Claude Code route, or keep the Hermes route behind per-call approval.
+
+**Stated boundary:** an open reservation authorizes repeated `monid_run` calls
+until it is recorded or released. The bound request identity is what keeps
+retries safe — the same `idempotencyKey`, endpoint and tag must be submitted
+exactly — and Monid's idempotency semantics return the same run instead of
+billing again. A different request body under the same key is a provider-side
+matter; treat the local envelope as an estimate ceiling, not per-request
+signing.
+
 - **It does** keep the budget: envelopes, reservations, the monthly cap, and the
   ledger (a local estimate; your Monid wallet is the bill). It also gives the
   agent the limits for each call, and refuses ungrounded paid data in

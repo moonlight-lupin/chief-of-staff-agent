@@ -18,6 +18,22 @@ Daily Briefing is the Chief-of-Staff plugin's daily command center. It consolida
 
 Read-only. Every mutation routes to its source skill with explicit user confirmation.
 
+**Write scope, precisely:**
+
+- **Always read-only:** Gmail, Calendar, the source YAML files (pipeline,
+  deadlines, jurisdiction packs), and every other data source the briefing
+  reads. Never modify, move, or delete them.
+- **Permitted writes (and only these):** the archive-merge section envelope at
+  `<project_root>/.cos-tmp/briefing-sections.json` (the archive-merge step
+  creates and deletes it), and the generated section merged into the local
+  briefing archive (`paths.project_root`/`briefing.md`) through
+  `briefing_attribution.py merge`. Operator-configured source exclusions and
+  per-source failures must still be reflected in the final health status.
+
+A cron run that refreshed its local archive earlier the same day must not
+present cached content as a fresh source sweep: say when the data was
+collected, or collect live.
+
 ## When to Use
 
 Use this skill when the user asks:
@@ -306,8 +322,12 @@ Daily Briefing is normally installed as a Hermes cron job using `delivery.briefi
 
 ```bash
 .venv/bin/python - <<'PY'
-import yaml, pathlib
-cfg = yaml.safe_load(pathlib.Path('/root/.hermes/plugins/chief-of-staff/shared/config/company.yaml').read_text())
+import yaml, pathlib, sys
+sys.path.insert(0, "./shared/scripts")
+from config_loader import get_config_dir
+# Resolves the ACTIVE install's config dir (plugin root from this checkout),
+# never a hard-coded home.
+cfg = yaml.safe_load((get_config_dir() / "company.yaml").read_text())
 print(cfg['delivery']['briefing_time'], cfg['delivery']['timezone'], cfg['delivery']['channel'])
 PY
 ```
@@ -328,18 +348,19 @@ Example for `20:00`:
 
 ### 3. Create the Cron Job
 
-Use the Hermes cron CLI. If your installed CLI flags differ, run `hermes cron create --help` and preserve the schedule, skills, delivery channel, workdir, and prompt file.
+Use the Hermes cron CLI. If your installed CLI flags differ, run `hermes cron create --help` and preserve the schedule, skills, delivery channel, workdir, and prompt file. Substitute `<plugin-root>` with this install's resolved plugin root and run the two commands from it.
 
 ```bash
-cat > /tmp/chief-of-staff-daily-briefing.prompt <<'PROMPT'
+cat > "$TMPDIR/chief-of-staff-daily-briefing.prompt" <<'PROMPT'
 You are running the scheduled Chief of Staff Daily Briefing.
 
 This cron run is self-contained. Do not rely on conversation history.
 
-Plugin root: /root/.hermes/plugins/chief-of-staff
-Config file: /root/.hermes/plugins/chief-of-staff/shared/config/company.yaml
-Query templates: /root/.hermes/plugins/chief-of-staff/shared/config/queries.yaml
-Jurisdiction packs: /root/.hermes/plugins/chief-of-staff/shared/config/jurisdictions/
+Plugin root: <plugin-root> (resolve from the installed plugin; do not assume /root or any home)
+Config file: <plugin-root>/shared/config/company.yaml
+Query templates: <plugin-root>/shared/config/queries.yaml
+Jurisdiction packs: <plugin-root>/shared/config/jurisdictions/ (list the directory; pick the pack whose
+  file name matches the configured ssic/jurisdiction — never guess a file name)
 Required skill: chief-of-staff:daily-briefing
 
 Task:
@@ -361,8 +382,8 @@ hermes cron create "0 20 * * *" \
   --title "chief-of-staff:daily-briefing" \
   --skills "chief-of-staff:daily-briefing,google-workspace" \
   --delivery "telegram" \
-  --workdir "/root/.hermes/plugins/chief-of-staff" \
-  --prompt-file /tmp/chief-of-staff-daily-briefing.prompt
+  --workdir "<plugin-root>" \
+  --prompt-file "$TMPDIR/chief-of-staff-daily-briefing.prompt"
 ```
 
 Replace `0 20 * * *` and `--delivery telegram` with the values from `company.yaml`.
@@ -383,9 +404,23 @@ Replace `0 20 * * *` and `--delivery telegram` with the values from `company.yam
 5. **Summing mixed currencies.** Group finance totals by currency.
 6. **Printing empty headings.** Skip empty sections; only include `All Clear` when genuinely clear.
 7. **Overexposing private details.** Notifications should be actionable but not a data leak.
-8. **SA key path mismatch (Phronesis install).** `google_api.py` resolves HERMES_HOME to `~/hermes`, but the key lives in `~/.hermes/secrets/phronesis_service_account.json`. Provider runs (chief_of_staff.py daily) then warn "Not authenticated" for mail/calendar. Fix for the session: `export GOOGLE_SERVICE_ACCOUNT_PATH=/home/phronesis/.hermes/secrets/phronesis_service_account.json` before gmail/calendar calls. Also pass `--account phronesis --as menghuey@phronesis-applied.com` on every call — without the flag the script defaults to the personal OAuth token and exits 'Not authenticated' even with the env var set. Read-only queries only — writes still go through the guarded path. (Provider runs via `workspace_client.get_workspace_client` inject both flags themselves; set the env var only for direct `google_api.py` calls.)
-9. **Cron prompt paths may not match the install.** On this install the cron prompt says `~/.hermes/...` but the real tree is `~/hermes/...` (`~/hermes/plugins/chief-of-staff/shared/config/`, `~/hermes/projects/phronesis-applied/`). Resolve every path against the actual filesystem, not the prompt text.
-10. **`execute_code` is blocked in cron mode** (no user to approve). For scheduled runs, write a small read-only runner to /tmp that imports `workspace_client.get_workspace_client`, executes the `queries.yaml` templates plus the calendar window, dumps JSON, run it with `terminal(background=true)`, and collect with `process_manage(action='wait')`. No native Gmail/Calendar connectors exist in this session, so ladder path 2 (workspace provider) is the operative read path.
+8. **Credential paths are install-specific.** Service-account keys live where
+   `company.yaml` (`google.service_account_path`) or the `GOOGLE_SERVICE_ACCOUNT_JSON`
+   secret says — never a prompt's literal text. When a provider run reports "Not
+   authenticated", resolve the key from the active config and pass the account
+   flags that install requires, or read the failure rather than guessing.
+   Provider runs via `workspace_client.get_workspace_client` inject these
+   themselves; set flags only for direct `google_api.py` calls.
+9. **Cron prompt paths may not match the install.** Any path in a prompt or
+   skill is a reference example: resolve every path against the active config
+   (`config_loader.get_config_dir()`, `paths.project_root`) and the actual
+   filesystem before reading or writing. Never act on a path literal copied
+   from older documentation.
+10. **`execute_code` is blocked in cron mode** (no user to approve). For
+   scheduled runs, write a small read-only runner to `TMPDIR` that imports
+   `workspace_client.get_workspace_client`, executes the `queries.yaml`
+   templates plus the calendar window, dumps JSON, and run it with a
+   background terminal, then collect it.
 
 ## Verification Checklist
 
