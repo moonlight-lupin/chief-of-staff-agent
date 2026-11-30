@@ -96,7 +96,7 @@ sized to the estimate, then stop for approval (`review_queue.py preview`, then
 
 ```bash
 .venv/bin/python shared/scripts/spend.py reserve --envelope <id> --topic sg-fintech-cfos \
-  --estimate <price from inspect> --endpoint <endpoint> --note "page 1"
+  --estimate <price from inspect> --endpoint <endpoint> --provider-slug <slug from inspect> --note "page 1"
 ```
 
 - **Exit 0:** `spend.py run-args --reservation <id>` gives the limits. Call

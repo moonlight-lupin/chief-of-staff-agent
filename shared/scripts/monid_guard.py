@@ -114,6 +114,24 @@ def check(config: Any, tool_name: str, tool_input: Mapping[str, Any]) -> str | N
                 f"the run is findable and billed to that budget).")
     if submitted_tag != tag:
         return (f"tag '{submitted_tag}' does not exactly match the reservation's envelope tag '{tag}'.")
+
+    # Provider binding (2026-11-30 field feedback round 2): a reservation may or
+    # may not carry a bound provider slug. Unbound (legacy) reservations are
+    # refused fail-closed — re-reserve with --provider-slug. Bound ones match
+    # exactly, absence and type included.
+    submitted_provider = tool_input.get("provider")
+    if not isinstance(submitted_provider, str) or not submitted_provider:
+        bound = mcp.get("provider")
+        if bound:
+            return (f"monid_run must carry provider '{bound}' (bound into the reservation; spend.py "
+                    f"run-args --reservation {key} prints the exact arguments).")
+        return ("this reservation has no bound provider — re-reserve it with "
+                "spend.py reserve --provider-slug <slug from monid_inspect>, then submit that provider.")
+    if not mcp.get("provider"):
+        return ("this reservation was reserved without a bound provider slug (pre-0.10.5): re-reserve "
+                "with spend.py reserve --provider-slug <slug from monid_inspect> and use the new key.")
+    if submitted_provider != mcp["provider"]:
+        return (f"provider '{submitted_provider}' does not match the bound provider '{mcp['provider']}'.")
     return None
 
 

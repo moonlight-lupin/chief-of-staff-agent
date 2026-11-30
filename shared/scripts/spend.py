@@ -227,14 +227,28 @@ def _valid_envelope(config: Any, envelope_id: str) -> dict[str, Any]:
 
 
 def reserve(config: Any, envelope_id: str, topic: str, estimate: Any, endpoint: str,
-            note: str = "", currency: str | None = None) -> dict[str, Any]:
-    """Reserve the estimated cost of one paid call before making it."""
+            note: str = "", currency: str | None = None,
+            provider_slug: str | None = None) -> dict[str, Any]:
+    """Reserve the estimated cost of one paid call before making it.
+
+    ``provider_slug`` is the data-provider slug the run will submit to Monid
+    (from ``monid_inspect``, e.g. ``dataforseo``). When recorded, the guard
+    binds the submitted ``provider`` of every ``monid_run`` for this
+    reservation to it exactly (2026-11-30 field finding: the slug was never
+    bound, so a valid reservation could name any provider).
+    """
 
     provider = "unknown"
     try:
         amount = _dec(estimate, "estimate")
         if amount < 0:
             raise SpendRefused("invalid_amount", "estimate cannot be negative")
+        slug = None
+        if provider_slug is not None:
+            slug = str(provider_slug).strip().lower()
+            if not slug or not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", slug):
+                raise SpendRefused("invalid_provider_slug",
+                                   f"provider slug {provider_slug!r} must match [a-z0-9._-]*")
         env = _valid_envelope(config, envelope_id)
         p = env["payload"]
         provider = p["provider"]
@@ -263,7 +277,7 @@ def reserve(config: Any, envelope_id: str, topic: str, estimate: Any, endpoint: 
             ledger.setdefault("reservations", {})[res_id] = {
                 "envelope_id": envelope_id, "provider": provider, "topic": topic, "endpoint": endpoint,
                 "note": note, "estimate": _num(amount), "actual": None, "status": "open",
-                "created_at": now.isoformat(), "month": month,
+                "created_at": now.isoformat(), "month": month, "provider_slug": slug,
             }
             return cap - spent - reserved - amount
 
@@ -349,14 +363,23 @@ def monid_run_args(config: Any, reservation_id: str) -> dict[str, Any]:
                            f"Monid prices and maxCost are in USD; envelope {env['id']} is in {currency or '?'}. "
                            f"Use a USD envelope for monid (spend.currency: USD).")
     endpoint = str(res.get("endpoint") or "")
+    mcp_args: dict[str, Any] = {"maxCost": _num(_dec(res.get("estimate") or 0)),
+                                "idempotencyKey": reservation_id,
+                                "tag": res.get("envelope_id")}
+    if res.get("provider_slug"):
+        # The exact slug bound into the reservation: the guard refuses any
+        # other submitted provider for this reservation.
+        mcp_args["provider"] = str(res["provider_slug"])
     return {
         "currency": "USD",
         "reservation_id": reservation_id,
         "envelope_id": res.get("envelope_id"),
-        "provider_hint": "pass the provider slug from monid_inspect (e.g. dataforseo)",
+        "provider_hint": ("pass the provider slug from monid_inspect — the bound one is "
+                          f"'{mcp_args.get('provider')}'" if mcp_args.get("provider")
+                          else "pass the provider slug from monid_inspect (e.g. dataforseo); "
+                               "re-reserve with --provider-slug so the guard can bind it"),
         "endpoint": endpoint,
-        "mcp": {"maxCost": _num(_dec(res.get("estimate") or 0)), "idempotencyKey": reservation_id,
-                "tag": res.get("envelope_id")},
+        "mcp": mcp_args,
         "cli": {
             "argv": ["monid", "run", "-p", "<provider>", "-e", endpoint, "-i", "<body JSON>", "-w", "120", "-j"],
             "rules": [
@@ -542,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--endpoint", required=True)
     r.add_argument("--note", default="")
     r.add_argument("--currency", help="Currency of the estimate; refused if it differs from the envelope's")
+    r.add_argument("--provider-slug", help="Data-provider slug the run will submit (bound into the reservation)")
     rec = sub.add_parser("record", help="Record the actual cost after the call")
     rec.add_argument("--reservation", required=True)
     rec.add_argument("--actual", required=True)
@@ -569,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
                         "next_step": "Ask the user to approve it: review_queue.py preview / approve"}
         elif args.command == "reserve":
             out = reserve(config, args.envelope, args.topic, args.estimate, args.endpoint, args.note,
-                          currency=args.currency)
+                          currency=args.currency, provider_slug=args.provider_slug)
         elif args.command == "record":
             out = record(config, args.reservation, args.actual, status=args.status, run_id=args.run_id)
         elif args.command == "release":

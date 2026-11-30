@@ -22,7 +22,23 @@ SHARED_SCRIPTS = PLUGIN_ROOT / "shared" / "scripts"
 # a long private root made multiprocessing.Manager EOF on CI. Prefer a unique
 # 0700 dir directly under /tmp; when /tmp is unwritable fall back to the
 # environment's TMPDIR.
+#
+# An operator may pre-set TMPDIR to a private location OUTSIDE the system /tmp
+# (e.g. a big disk-backed dir for local full-suite runs — operator-sandbox
+# fixtures can reach several GB). If it is already private, it is respected,
+# not overridden; only a missing or /tmp-resident TMPDIR gets redirected.
 def _private_session_tmp() -> str:
+    current = os.environ.get("TMPDIR")
+    if current:
+        resolved = Path(current).resolve()
+        if resolved.parts[1:2] != ("tmp",):  # already private (not the system /tmp)
+            try:
+                probe = Path(current, ".cos-tests-probe")
+                probe.write_text("x", encoding="utf-8")
+                probe.unlink()
+                return current
+            except OSError:
+                pass
     try:
         return tempfile.mkdtemp(prefix=f"cos-tests-{os.getpid()}-", dir="/tmp")
     except OSError:
