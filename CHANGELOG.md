@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased
+
+### Monid as the preferred paid-data route
+
+- **Monid is the preferred route for DataForSEO** and the other paid data:
+  its MCP server first, the Monid CLI as a fallback. Other routes to the same
+  data are used only when the user names them. See the new `docs/MONID.md`.
+- **The Claude Code package ships `.mcp.json`** with Monid's server
+  (`https://mcp.monid.ai/v1`, OAuth sign-in in the browser). It holds only the
+  URL: no key, no token. Sign in once with `/mcp` → monid → Authenticate.
+- **New `chief_of_staff.py monid-setup`** prints the steps for the agent it
+  runs under, and writes nothing:
+  - **Hermes:** a `config.yaml` block with `auth: oauth` and
+    `trust: untrusted`, so Hermes asks before each paid run, plus
+    `hermes mcp login monid`.
+  - **Claude Code:** the bundled connection and `/mcp`.
+  - **Both:** the CLI fallback.
+- **New `spend.py run-args --reservation <id>`** turns a budget reservation
+  into the limits for `monid_run`:
+  - `maxCost`: the reserved estimate, refused before any charge if exceeded;
+  - `idempotencyKey`: the reservation id, so a retry returns the same run
+    instead of paying twice;
+  - `tag`: the envelope id.
+
+  The CLI has neither a cost cap nor a repeat key, so its argv comes with the
+  rules that replace them: run only within the reserved price, and never
+  re-run a call that timed out.
+- **`doctor`** reports whether the Monid CLI is installed. It never reads keys.
+- **Skills:**
+  - seo-tracker, prospecting and competitor-watch point at the preferred
+    route and `run-args`.
+  - news-monitoring can opt in to paid Monid news search under a monthly
+    envelope. Free `web_search` stays the default.
+
 ## v0.10.0 (beta) — Google Workspace MCP
 
 From 1 February 2027 Google's Workspace AI Tools Addendum requires AI agents to

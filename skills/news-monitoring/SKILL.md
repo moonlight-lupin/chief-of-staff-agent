@@ -59,6 +59,33 @@ Record the source list in the topic's reference file (see Reference Files).
 web_search(query="Hong Kong PBSA student accommodation investment {current year}", limit=10)
 ```
 
+**Optional: paid news search through Monid (opt-in).** `web_search` is free
+and stays the default. Use Monid only when the user has opted in for this
+monitor (for example when `web_search` misses regional or trade sources), and
+always under an approved spend envelope. One envelope per monitor per month
+works well, provider `monid`, topic e.g. `news-pbsa-hk-2026-12`. For each
+query:
+1. `monid_discover` ("google news", "news search") and `monid_inspect`. Both
+   are free.
+2. `spend.py reserve` with the inspected price.
+3. `spend.py run-args`, then `monid_run` with its `maxCost`,
+   `idempotencyKey` and `tag`.
+4. `spend.py record --run-id`.
+
+Options seen on 2026-11-30 (discover again before use; names, prices and
+health change):
+
+| Endpoint | Price | Monid health |
+|---|---|---|
+| `dataforseo` `/serp/google-news` | US$0.002 per call | `degraded` |
+| `everyinfra` `/google_news/search` | US$0.000792 per call, up to 20 articles | stable |
+| `search1api` `/news` | US$0.001 per call, optional full text | stable |
+
+Results go through Step 5 exactly like `web_search` results. A reservation
+refusal (exit 3) means fall back to `web_search` for this run and say so;
+never spend outside an envelope. Setup and the CLI fallback are in
+[`docs/MONID.md`](../../docs/MONID.md).
+
 **Advanced option: SearXNG curl** when you need `categories=news`, `language`, or `time_range` that `web_search` does not expose. `format=json` is mandatory (omitting returns 403). Results include direct source URLs.
 
 ```bash

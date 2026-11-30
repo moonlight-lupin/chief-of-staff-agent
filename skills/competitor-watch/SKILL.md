@@ -26,7 +26,9 @@ are stored. Page text is never kept.
 2. **Capture** each page as `{"url", "title", "text"}`, where `text` is a
    plain-text excerpt of the main content. Wrap them as `{"captured_at": "…",
    "competitors": {"rival.example": {"pages": […]}}}`. Paid scraping goes
-   through a spend envelope, as in `prospecting`.
+   through a spend envelope, as in `prospecting`. Monid is the preferred route
+   for paid scraping, and `docs/MONID.md` explains the MCP and CLI routes and
+   `spend.py run-args`.
 3. **Compare:**
 
    ```bash

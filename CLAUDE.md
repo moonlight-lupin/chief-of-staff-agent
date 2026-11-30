@@ -94,6 +94,8 @@ JSON; show the user the summary.
 chief_of_staff.py capabilities     # operating envelope (start here)
 chief_of_staff.py --group <g> group-summary   # read-only group roll-up
 spend.py status                    # budgets, spend, remaining
+spend.py run-args --reservation <id>   # maxCost / idempotencyKey / tag for monid_run
+chief_of_staff.py monid-setup      # how to connect Monid (MCP preferred, CLI fallback)
 chief_of_staff.py daily            # the daily loop — read-only
 chief_of_staff.py doctor           # health check
 chief_of_staff.py readiness        # go/no-go per capability
@@ -216,6 +218,14 @@ envelope** ([`docs/MULTI_COMPANY.md`](docs/MULTI_COMPANY.md)). Run
 propose a new envelope only if they want to continue. Never reuse a topic for
 a different purpose to stay inside a budget. Free discovery and price checks
 need no envelope.
+
+Paid data goes through **Monid**, through its MCP tools first and the CLI
+only as a fallback ([`docs/MONID.md`](docs/MONID.md)):
+- Pass `spend.py run-args`'s `maxCost`, `idempotencyKey` and `tag` to every
+  `monid_run`.
+- Never re-run a CLI call that timed out: check `monid runs list` first.
+- Never route DataForSEO or other paid data through another provider unless
+  the user named it.
 
 ## Hosted cloud sessions
 

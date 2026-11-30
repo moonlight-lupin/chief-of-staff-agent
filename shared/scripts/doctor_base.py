@@ -1555,8 +1555,27 @@ def _check_spend_reservations(fix: bool, data: dict[str, Any] | None, config_pat
     return CheckResult("spend_reservations", "pass", "no stale paid-call reservations")
 
 
+def _check_monid_cli(fix: bool, data: dict[str, Any] | None, config_path: Path) -> CheckResult:
+    """Paid data goes through Monid: MCP preferred, CLI as fallback (docs/MONID.md).
+
+    Only looks for the ``monid`` executable; never runs it and never reads keys.
+    The MCP connection lives in the agent's own settings, which the plugin
+    cannot see, so it is described, not checked.
+    """
+    spend_cfg = (data or {}).get("spend") if isinstance(data, dict) else None
+    if not (isinstance(spend_cfg, dict) and isinstance(spend_cfg.get("monid"), dict)):
+        return CheckResult("monid", "pass", "not configured (no spend.monid section)")
+    path = shutil.which("monid")
+    cli = f"Monid CLI found at {path} (fallback)" if path else (
+        "Monid CLI not installed (optional fallback: npm install -g @monid-ai/cli)")
+    return CheckResult("monid", "pass",
+                       f"Preferred: the Monid MCP tools in your agent (monid_discover / monid_inspect / monid_run); "
+                       f"{cli}. Setup: docs/MONID.md")
+
+
 CHECKS: list[Callable[[bool, dict[str, Any] | None, Path], CheckResult]] = [
     _check_break_glass, _check_approval_signing, _check_company_registry, _check_executor_accounts, _check_spend_reservations,
+    _check_monid_cli,
     _check_plugin_root, _check_skills, _check_company_yaml, _check_required_sections,
     _check_assistant_name,
     _check_project_root, _check_yaml_stores, _check_google_workspace, _check_google_auth,

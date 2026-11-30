@@ -22,6 +22,7 @@ is recorded truthfully and exhausts the envelope. A company-wide monthly cap
     spend.py release  --reservation <id>
     spend.py status   [--envelope <id>]
     spend.py stale    # open reservations older than a day, with the two ways out
+    spend.py run-args --reservation <id>   # maxCost / idempotencyKey / tag for monid_run
     spend.py close    --envelope <id>
 """
 
@@ -321,6 +322,42 @@ def record(config: Any, reservation_id: str, actual: Any, status: str = "success
     return {"reservation_id": reservation_id, "actual": _num(amount), **out}
 
 
+def monid_run_args(config: Any, reservation_id: str) -> dict[str, Any]:
+    """The limits a paid Monid call must carry, from its open reservation (docs/MONID.md).
+
+    MCP (preferred): ``maxCost`` refuses a run estimated above the reserved
+    amount before anything is charged; ``idempotencyKey`` is the reservation id,
+    so repeating the call after a timeout returns the same run instead of paying
+    again; ``tag`` is the envelope id, to find the runs later.
+    The CLI has neither a cost cap nor a repeat key, so its rules replace them.
+    """
+    res = (_load_ledger(config).get("reservations") or {}).get(reservation_id)
+    if res is None:
+        raise SpendError(f"unknown reservation {reservation_id}")
+    if res.get("status") != "open":
+        raise SpendError(f"reservation {reservation_id} is not open ({res.get('status')}); reserve again")
+    endpoint = str(res.get("endpoint") or "")
+    return {
+        "reservation_id": reservation_id,
+        "envelope_id": res.get("envelope_id"),
+        "provider_hint": "pass the provider slug from monid_inspect (e.g. dataforseo)",
+        "endpoint": endpoint,
+        "mcp": {"maxCost": _num(_dec(res.get("estimate") or 0)), "idempotencyKey": reservation_id,
+                "tag": res.get("envelope_id")},
+        "cli": {
+            "argv": ["monid", "run", "-p", "<provider>", "-e", endpoint, "-i", "<body JSON>", "-w", "120", "-j"],
+            "rules": [
+                f"The CLI has no cost cap: run it only when monid inspect shows a price within the reserved "
+                f"{_num(_dec(res.get('estimate') or 0))}.",
+                "If the command times out or its result is unclear, never run it again: check "
+                "`monid runs list -j` (or `monid runs get <runId> -j`) for the run, then record or release.",
+                f"Record the result: spend.py record --reservation {reservation_id} --actual <cost> --run-id <runId>.",
+            ],
+        },
+        "after": f"spend.py record --reservation {reservation_id} --actual <cost from the run> --run-id <runId>",
+    }
+
+
 def release(config: Any, reservation_id: str) -> dict[str, Any]:
     """Cancel a reservation whose call was never made."""
 
@@ -502,6 +539,8 @@ def main(argv: list[str] | None = None) -> int:
     st = sub.add_parser("status", help="Envelopes, spend and remaining budget")
     st.add_argument("--envelope")
     sub.add_parser("stale", help="Open reservations older than a day, and how to close each")
+    ra = sub.add_parser("run-args", help="The limits a Monid call must carry for this reservation (docs/MONID.md)")
+    ra.add_argument("--reservation", required=True)
     cl = sub.add_parser("close", help="End an envelope")
     cl.add_argument("--envelope", required=True)
     args = parser.parse_args(argv)
@@ -525,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "status":
             out = {"envelopes": status(config, args.envelope), "month_to_date": month_to_date(config),
                    "over_monthly_caps": month_over_caps(config), "note": LOCAL_ESTIMATE_NOTE}
+        elif args.command == "run-args":
+            out = monid_run_args(config, args.reservation)
         elif args.command == "stale":
             out = {"stale": stale_details(config),
                    "note": ("Check the provider's run history before choosing: record the actual cost if the "
