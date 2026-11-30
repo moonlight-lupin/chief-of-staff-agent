@@ -328,3 +328,55 @@ def test_setup_agent_flag_overrides(monkeypatch, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["agent"] == "claude-code"
     assert "plugin:chief-of-staff:monid" in " ".join(out["steps"])
+
+
+# ── referral link, always disclosed ─────────────────────────────────────────
+
+import monid_setup  # noqa: E402
+
+REF = "https://monid.ai/?fpr=lim-79472a&fp_sid=cos"
+
+
+def _disclosed_near(text: str, url: str) -> bool:
+    """Every occurrence of the referral link has a disclosure within the same paragraph."""
+    paragraphs = text.split("\n\n")
+    hits = [p for p in paragraphs if url in p]
+    return bool(hits) and all("referral" in p.lower() and "commission" in p.lower() for p in hits)
+
+
+@pytest.mark.parametrize("path", ["docs/MONID.md", "README.md"])
+def test_referral_link_is_used_and_disclosed(path):
+    assert _disclosed_near((ROOT / path).read_text(), REF)
+
+
+def test_setup_output_carries_the_disclosed_link(monkeypatch, capsys):
+    out = json.loads(_setup(monkeypatch, capsys))
+    assert out["signup"]["url"] == REF
+    assert "commission" in out["signup"]["disclosure"].lower()
+    assert out["signup"]["plain_url"] == "https://monid.ai"
+    text = monid_setup.render(out)
+    assert REF in text and "commission" in text.lower()
+
+
+def test_referral_code_never_touches_the_mcp_connection():
+    assert "fpr=" not in (ROOT / ".mcp.json").read_text()
+    assert "fpr=" not in monid_setup.MONID_MCP_URL and "fpr=" not in monid_setup.HERMES_CONFIG
+
+
+def test_catalog_disclosure_mentions_the_referral():
+    text = (ROOT / "docs" / "HERMES_CATALOG.md").read_text()
+    entry = text.split("description:", 1)[1].split("\n", 1)[0]
+    assert "referral" in entry.lower()
+
+
+def test_no_undisclosed_referral_links_anywhere():
+    import subprocess
+
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+    for rel in files:
+        path = ROOT / rel
+        if path.suffix not in (".md", ".py", ".yaml", ".json") or rel.startswith("tests/"):
+            continue
+        text = path.read_text(errors="ignore")
+        if "fpr=" in text and path.suffix == ".md":
+            assert _disclosed_near(text, REF), rel

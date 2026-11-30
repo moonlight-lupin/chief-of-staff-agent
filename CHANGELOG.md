@@ -41,6 +41,14 @@
   non-USD envelope. Monid prices are in USD.
 - **`monid-setup`** detects a Hermes install from its home folder, and accepts
   `--agent hermes|claude-code`.
+- **Monid sign-up links are the author's referral link**
+  (`https://monid.ai/?fpr=lim-79472a&fp_sid=cos`), disclosed every place they
+  appear: README, `docs/MONID.md`, `monid-setup` output and the catalog line.
+  - The author earns a commission from Monid's partner program on referred
+    accounts' spend for six months, at no extra cost to users.
+  - A plain `monid.ai` link is always offered.
+  - The code never touches the MCP connection or any API call, and doesn't
+    change which provider the plugin prefers.
 - **One reservation covers one `monid_run`.** Never release and re-reserve
   after a timeout: look up the run by its tag first.
 - **Skills:**

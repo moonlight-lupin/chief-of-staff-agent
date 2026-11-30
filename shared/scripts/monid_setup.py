@@ -12,6 +12,14 @@ from __future__ import annotations
 from typing import Any
 
 MONID_MCP_URL = "https://mcp.monid.ai/v1"
+# Sign-up link only. The referral code never touches the MCP connection or any API call.
+MONID_SIGNUP_URL = "https://monid.ai/?fpr=lim-79472a&fp_sid=cos"
+MONID_PLAIN_URL = "https://monid.ai"
+REFERRAL_DISCLOSURE = (
+    "Referral link: the plugin's author earns a commission from Monid's partner program on what "
+    "referred accounts spend in their first six months. It costs you nothing extra. "
+    f"Prefer no referral? Use {MONID_PLAIN_URL} directly."
+)
 
 HERMES_CONFIG = f"""mcp_servers:
   monid:
@@ -46,6 +54,7 @@ def plan(under_hermes: bool) -> dict[str, Any]:
     return {
         "agent": agent,
         "mcp_url": MONID_MCP_URL,
+        "signup": {"url": MONID_SIGNUP_URL, "plain_url": MONID_PLAIN_URL, "disclosure": REFERRAL_DISCLOSURE},
         "auth": "OAuth in the browser (no key in any file)",
         "steps": steps,
         "config_yaml": config_yaml,
@@ -65,7 +74,9 @@ def plan(under_hermes: bool) -> dict[str, Any]:
 
 def render(p: dict[str, Any]) -> str:
     lines = [f"Connect Monid ({p['mcp_url']}) in {'Hermes' if p['agent'] == 'hermes' else 'Claude Code'}",
-             f"  Sign-in: {p['auth']}", ""]
+             f"  Sign-in: {p['auth']}",
+             f"  No Monid account yet? {p['signup']['url']}",
+             f"    ({p['signup']['disclosure']})", ""]
     lines += [f"  {i}. {s}" for i, s in enumerate(p["steps"], 1)]
     if p["config_yaml"]:
         lines += ["", "  config.yaml:", *("    " + ln for ln in p["config_yaml"].rstrip().splitlines())]

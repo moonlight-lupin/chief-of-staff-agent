@@ -23,7 +23,13 @@ ask, the call still needs a spend envelope for that provider.
 `chief_of_staff.py monid-setup --summary` prints these steps for the agent
 you're in. It writes nothing.
 
-1. **A Monid account,** at [app.monid.ai](https://app.monid.ai).
+1. **A Monid account.** Sign up at
+   [monid.ai](https://monid.ai/?fpr=lim-79472a&fp_sid=cos).
+   *That is a referral link: the plugin's author earns a commission from
+   Monid's partner program on what referred accounts spend in their first six
+   months. It costs you nothing extra. Prefer no referral? Use
+   [monid.ai](https://monid.ai) directly.* Your dashboard is at
+   [app.monid.ai](https://app.monid.ai).
 2. **Connect the MCP server** (preferred). Monid's server is
    `https://mcp.monid.ai/v1` (Streamable HTTP). It signs in with **OAuth in
    the browser**, so no key goes in any file:
