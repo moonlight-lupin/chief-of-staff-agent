@@ -27,6 +27,9 @@ import re
 import shutil
 import subprocess
 import sys
+import os
+import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -480,20 +483,20 @@ def test_write_workflow_refuses_path_escaping_project_root(temp_project):
     config, project, _config_path = temp_project
     arch = _architect()
     base = dict(SAMPLE_TWO_STEP)
-    abs_hit = Path("/tmp/arch-abs.yaml")
-    abs_existed = abs_hit.exists()
+    # A uniquely-named absolute probe: the point is that an absolute target
+    # must never be written, whatever the state of the host temp space.
+    abs_hit = Path(tempfile.gettempdir(), f"arch-abs-{os.getpid()}-{uuid.uuid4().hex[:8]}.yaml")
     before = {path.resolve() for path in project.rglob("*")}
-    for bad_name in ("../escape", "/tmp/arch-abs", "foo/../../outside"):
+    for bad_name in (f"../{abs_hit.name}", f"/tmp/arch-abs-{uuid.uuid4().hex[:8]}", "foo/../../outside"):
         draft = dict(base)
         draft["name"] = bad_name
         with pytest.raises(WorkflowError):
             arch.write_workflow(draft, config, confirm=True)
     after = {path.resolve() for path in project.rglob("*")}
     assert after == before
+    assert not abs_hit.exists()
     assert not (project / "escape.yaml").exists()
     assert not (project.parent / "outside.yaml").exists()
-    if not abs_existed and abs_hit.exists():
-        pytest.fail("write_workflow wrote an absolute-path workflow file")
 
 
 def test_write_workflow_idempotent_rewrite_is_byte_identical(temp_project):

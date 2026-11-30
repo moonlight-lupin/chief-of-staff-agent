@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Shared fixtures for chief-of-staff plugin tests."""
 
+import os
 import sys
 import tempfile
 from datetime import date, timedelta
@@ -10,6 +11,16 @@ import pytest
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 SHARED_SCRIPTS = PLUGIN_ROOT / "shared" / "scripts"
+
+# The whole suite gets a private temp directory: everything that resolves
+# TMPDIR (tempfile, gettempdir, subprocess tools) lands inside a per-run tree
+# under the real temp space, so concurrent runs — or a run next to a
+# production process — cannot share paths. Field finding 2026-11-30: some
+# tests touch temp space implicitly, which read-only shared /tmp made fail.
+os.environ["TMPDIR"] = os.environ["TEMP"] = os.environ["TMP"] = tempfile.mkdtemp(
+    prefix="cos-tests-")
+tempfile.tempdir = os.environ["TMPDIR"]
+
 
 # Ensure shared scripts are importable
 if str(SHARED_SCRIPTS) not in sys.path:
