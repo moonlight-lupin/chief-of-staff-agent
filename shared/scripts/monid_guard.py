@@ -101,18 +101,18 @@ def check(config: Any, tool_name: str, tool_input: Mapping[str, Any]) -> str | N
     # different target and is denied.
     endpoint = str(limits.get("endpoint") or "")
     submitted_endpoint = tool_input.get("endpoint")
-    if submitted_endpoint is None:
-        return (f"monid_run must carry the reserved endpoint '{endpoint}' — spend.py run-args "
-                f"--reservation {key} prints the exact arguments.")
-    if str(submitted_endpoint) != endpoint:
+    if not isinstance(submitted_endpoint, str):
+        return (f"monid_run must carry the reserved endpoint '{endpoint}' as a string — spend.py "
+                f"run-args --reservation {key} prints the exact arguments.")
+    if submitted_endpoint != endpoint:
         return (f"endpoint '{submitted_endpoint}' does not exactly match the reserved endpoint "
                 f"'{endpoint}'; release this reservation and reserve the run you mean to make.")
     tag = str(mcp.get("tag") or "")
     submitted_tag = tool_input.get("tag")
-    if submitted_tag is None:
-        return (f"monid_run must carry the reservation's tag '{tag}' (the envelope id, so the run is "
-                f"findable and billed to that budget).")
-    if str(submitted_tag) != tag:
+    if not isinstance(submitted_tag, str):
+        return (f"monid_run must carry the reservation's tag '{tag}' as a string (the envelope id, so "
+                f"the run is findable and billed to that budget).")
+    if submitted_tag != tag:
         return (f"tag '{submitted_tag}' does not exactly match the reservation's envelope tag '{tag}'.")
     return None
 

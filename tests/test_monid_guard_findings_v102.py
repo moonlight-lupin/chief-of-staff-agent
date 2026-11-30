@@ -128,3 +128,10 @@ def test_padded_idempotency_key_denied(config, reservation):
     assert monid_guard.check(
         config, TOOL, {"idempotencyKey": reservation["reservation_id"] + " ", "maxCost": 0.5,
                        "endpoint": "allowed", "tag": reservation["envelope_id"]}) is not None
+
+
+def test_non_string_endpoint_and_tag_denied(config, reservation):
+    # str() coercion would let a numeric endpoint/tag equal to the reserved
+    # text pass; identifiers must be actual strings.
+    assert monid_guard.check(config, TOOL, _base(reservation, **{"endpoint": 123})) is not None
+    assert monid_guard.check(config, TOOL, _base(reservation, **{"tag": 123})) is not None
