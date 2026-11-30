@@ -5,10 +5,18 @@ Google's Gmail, Calendar and Drive MCP servers speak *stateless* Streamable
 HTTP (Google Workspace guide "MCP form elicitation", retrieved 2026-11-27):
 
 * no ``initialize`` handshake and no session id — every POST stands alone,
-  with ``Authorization``, ``Content-Type``, ``Accept`` and
-  ``MCP-Protocol-Version`` headers;
-* every ``tools/call`` carries ``params._meta`` with the protocol version, the
-  client's name and version, and the ``elicitation.form`` capability;
+  with ``Authorization``, ``Content-Type`` and ``Accept`` headers. The
+  documented ``MCP-Protocol-Version`` header is NOT in the live contract
+  (measured 2026-11-30: any value yields -32020 Header mismatch/missing);
+* every ``tools/call`` carries ``params._meta`` with the client's name and
+  version and the ``elicitation.form`` capability. The capability is what
+  makes Google return approval forms instead of silently stripping content
+  (``omittedContent``/``DATA_PROTECTION_POLICY``) on content-restricted reads;
+* a call that needs approval arrives in either shape: Google's live dialect
+  (``inputRequiredResult`` wrapping ``RESULT_TYPE_INPUT_REQUIRED``, an
+  ``elicitRequest`` and a nested ``requestState`` — measured 2026-11-30) or
+  the documented top-level ``resultType: "input_required"`` form.
+  :func:`call_tool_confirmed` normalizes both;
 * the body comes back either as JSON or as Server-Sent Events (``data:``
   lines), so both are parsed;
 * a call that needs the user's approval returns ``resultType:
@@ -357,18 +365,29 @@ class GoogleMCPTransport:
         return urlparse(self.endpoint(server)).hostname or server
 
     def base_meta(self) -> dict[str, Any]:
+        # Measured 2026-11-30 (live): the capability + clientInfo in params._meta
+        # is required for approval forms and full read content, and must NOT
+        # include io.modelcontextprotocol/protocolVersion — with that key the
+        # server answers -32020 Header mismatch/missing unless the exact
+        # MCP-Protocol-Version value it wants is known (it is not: today only
+        # the bare shape is accepted). See docs/google-mcp-live-connection.md.
         return {
-            "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION,
             "io.modelcontextprotocol/clientInfo": {"name": CLIENT_NAME, "version": self.client_version},
             "io.modelcontextprotocol/clientCapabilities": {"elicitation": {"form": {}}},
         }
 
     def _headers(self) -> dict[str, str]:
+        # Measured 2026-11-30 (live): the servers reject MCP-Protocol-Version.
+        # Header present with any supported value yields -32020 Header
+        # mismatch; absent, the bare contract answers. The documented samples
+        # (developers.google.com, updated 2026-11-24) send only Authorization,
+        # Content-Type and Accept. The header returns when the server accepts
+        # a protocol-version exchange again. See
+        # docs/google-mcp-live-connection.md.
         headers = {
             "Authorization": f"Bearer {self._token_provider()}",
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
-            "MCP-Protocol-Version": PROTOCOL_VERSION,
         }
         if self.accept_language:
             headers["Accept-Language"] = self.accept_language
@@ -462,6 +481,81 @@ class GoogleMCPTransport:
 Confirmer = Callable[[GoogleConfirmationRequired], Any]
 
 
+LIVE_RESULT_INPUT_REQUIRED = "RESULT_TYPE_INPUT_REQUIRED"
+
+
+def unwrap_input_required(result: Mapping[str, Any]) -> dict[str, Any] | None:
+    """A normalized ``input_required`` view of a ``tools/call`` result, or None.
+
+    Two shapes arrive in the wild (both measured 2026-11-30):
+
+    * the documented dialect — ``resultType: "input_required"`` with
+      ``inputRequests`` and ``requestState`` at the top level;
+    * the live dialect — an ``inputRequiredResult`` object inside
+      ``structuredContent`` (or the JSON text of ``content``) carrying
+      ``RESULT_TYPE_INPUT_REQUIRED``, an ``elicitRequest`` whose
+      ``requestedSchema`` uses ``enumSchema``/``enumList``, and the opaque
+      ``requestState`` nested inside the wrapper.
+
+    The return value always uses the documented shape, so
+    :func:`prompt_from_result` needs no dialect branching.
+    """
+    payload = tool_payload(result)
+    if not isinstance(payload, Mapping):
+        return None
+
+    documented = (isinstance(payload.get("inputRequests"), Mapping)
+                  and "input_required" == str(payload.get("resultType") or ""))
+    if documented:
+        return {"resultType": "input_required", "inputRequests": payload["inputRequests"],
+                "requestState": payload.get("requestState"),
+                "_meta": result.get("_meta") if isinstance(result.get("_meta"), Mapping) else {}}
+
+    irr = payload.get("inputRequiredResult")
+    if not isinstance(irr, Mapping):
+        return None
+    requests_: dict[str, Any] = {}
+    for key, req in (irr.get("inputRequests") or {}).items():
+        if isinstance(req, Mapping) and isinstance(req.get("elicitRequest"), Mapping):
+            elicit = req["elicitRequest"]
+            schema_in = elicit.get("requestedSchema") if isinstance(elicit.get("requestedSchema"), Mapping) else {}
+            properties: dict[str, Any] = {}
+            for f_key, f_val in schema_in.items():
+                f_val = f_val if isinstance(f_val, Mapping) else {}
+                es = f_val.get("enumSchema") if isinstance(f_val.get("enumSchema"), Mapping) else f_val
+                es = es if isinstance(es, Mapping) else {}
+                field: dict[str, Any] = {}
+                if es.get("title"):
+                    field["title"] = str(es["title"])
+                if isinstance(es.get("enumList"), list):
+                    field["enum"] = list(es["enumList"])
+                    names = es.get("enumNames")
+                    field["enumNames"] = ([str(n) for n in names] if isinstance(names, list)
+                                          else [str(v) for v in es["enumList"]])
+                elif isinstance(es.get("enum"), list):
+                    field["enum"] = list(es["enum"])
+                    names = es.get("enumNames")
+                    if isinstance(names, list):
+                        field["enumNames"] = [str(n) for n in names]
+                elif isinstance(es.get("oneOf"), list):
+                    field["oneOf"] = es["oneOf"]
+                if field:
+                    properties[str(f_key)] = field
+            requests_[str(key)] = {"method": "elicitation/create",
+                                   "params": {"mode": "form",
+                                              "message": str(elicit.get("message") or ""),
+                                              "requestedSchema": {"type": "object",
+                                                                  "properties": properties}}}
+        else:
+            requests_[str(key)] = req
+    rtype = str(irr.get("resultType") or "")
+    mapped = ("input_required" if "INPUT_REQUIRED" in rtype
+              else ("complete" if "COMPLETE" in rtype else rtype))
+    return {"resultType": mapped, "inputRequests": requests_,
+            "requestState": irr.get("requestState"),
+            "_meta": result.get("_meta") if isinstance(result.get("_meta"), Mapping) else {}}
+
+
 def call_tool_confirmed(transport: GoogleMCPTransport, server: str, name: str, arguments: Mapping[str, Any], *,
                         read_only: bool, confirmer: Confirmer | None = None,
                         allow_persistent: bool = False) -> Any:
@@ -477,7 +571,8 @@ def call_tool_confirmed(transport: GoogleMCPTransport, server: str, name: str, a
     ``inputResponses``.
     """
     frozen = copy.deepcopy(dict(arguments))
-    result = transport.call_tool(server, name, frozen, read_only=read_only)
+    raw = transport.call_tool(server, name, frozen, read_only=read_only)
+    result = unwrap_input_required(raw) or raw
     for round_no in range(1, MAX_ELICITATION_ROUNDS + 1):
         if result.get("resultType") != "input_required":
             break
@@ -498,7 +593,8 @@ def call_tool_confirmed(transport: GoogleMCPTransport, server: str, name: str, a
                 or (is_persistent_choice(choice) and not allow_persistent)):
             raise ConfirmationChoiceRefused(prompt, choice, offered=list(offered_snapshot))
         responses = {prompt.request_key: {"action": "accept", "content": {prompt.field_key: choice}}}
-        result = transport.call_tool(server, name, frozen, read_only=read_only,
-                                     request_state=prompt.request_state, input_responses=responses)
-    raise_for_tool_error(result, server=server, tool=name)
-    return tool_payload(result)
+        raw = transport.call_tool(server, name, frozen, read_only=read_only,
+                                  request_state=prompt.request_state, input_responses=responses)
+        result = unwrap_input_required(raw) or raw
+    raise_for_tool_error(raw, server=server, tool=name)
+    return tool_payload(raw)

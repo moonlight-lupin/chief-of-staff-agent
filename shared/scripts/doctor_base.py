@@ -1146,7 +1146,7 @@ def _check_google_mcp(fix: bool, data: dict[str, Any] | None, config_path: Path)
         if not found:
             details.append(f"{module}: NOT installed")
             all_pass = False
-    details.append("scopes: gmail.modify, calendar.events, drive (domain-wide delegation)")
+    details.append("scopes: gmail.modify, calendar (or calendar.events), drive — domain-wide delegation must allow the minted set")
     if _hosted_refusal("google_mcp"):
         details.append("hosted cloud session: refused (holds a service-account key)")
         all_pass = False

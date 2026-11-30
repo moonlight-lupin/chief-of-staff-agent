@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.10.2 (beta) — google_mcp: live verification and connection fixes
+
+First live verification of the google_mcp provider (Gmail, Calendar, Drive
+MCP servers, service account + domain-wide delegation) and the contract
+corrections the live servers demanded:
+
+- **Every `tools/call` declares the form-elicitation capability again**
+  (`params._meta`: `clientInfo` + `elicitation.form`). Without it the servers
+  silently strip content from restricted reads (Gmail thread lists answered
+  `resultCountEstimate` + `omittedContent: DATA_PROTECTION_POLICY` with zero
+  rows) instead of surfacing an approval prompt. This was the difference
+  between "the MCP returns no email data" and a working inbox read.
+- **The documented `MCP-Protocol-Version` header and the `_meta`
+  `protocolVersion` key are dropped**: the live servers reject both with
+  `-32020` (measured matrix in `docs/google-mcp-live-connection.md`). They
+  return when the servers accept protocol negotiation again.
+- **The live approval dialect parses**: approvals arrive as
+  `structuredContent.inputRequiredResult` (an `elicitRequest` whose schema is
+  `enumSchema`/`enumList`, and the `requestState` nested inside the wrapper),
+  not the documented top-level shape. Normalized in
+  `unwrap_input_required`; both dialects are covered by tests.
+- **Delegated calendar scope**: the mint uses full `calendar` where the
+  delegation allowlist carries it (a superset of `calendar.events`; a missing
+  scope fails the whole mint — measured `unauthorized_client`).
+- **New smoke test + connection record**: `shared/scripts/google_mcp_smoke.py`
+  (read-only live check: mint, labels, calendar list, Drive search, mail
+  search) and `docs/google-mcp-live-connection.md` — setup steps that failed
+  in practice (wrong-project enablement, scope allowlist), the measured wire
+  contract, the gwscli answer-channel recipe for approval prompts (persistent
+  choices need a TTY), and an open item: direct answer binding in the retry
+  still re-challenges server-side (measured), so unapproved tools route
+  through gwscli until Google accepts documented-shape retries.
+- Tests: `test_google_mcp_live_dialect.py` pins the live dialect with
+  capture-faithful fixtures (the challenge, the strip response, the retry's
+  requestState/inputResponses). The google_mcp suite (281 tests) passes.
+
 ## v0.10.1 (beta) — Monid as the preferred paid-data route
 
 Paid data, DataForSEO first, now goes through Monid: its MCP server first and
