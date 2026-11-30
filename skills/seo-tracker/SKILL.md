@@ -28,6 +28,15 @@ Profile changes are the user's to make. Never edit them.
 
 ## Data: DataForSEO through Monid
 
+**Monid is the preferred route for all DataForSEO data.** Reach it through the
+Monid MCP tools first: `monid_run` can cap each call's cost and makes retries
+safe. Fall back to the Monid CLI only when no Monid MCP connection exists. Use
+another route to the same data (a direct DataForSEO account, Composio, a
+scraper) only when the user asks for it by name, and then under a spend
+envelope for that provider. Setup and the rules for each route:
+[`docs/MONID.md`](../../docs/MONID.md). `chief_of_staff.py monid-setup`
+prints the connection steps.
+
 Find endpoints with `monid_discover` (for example "DataForSEO SERP Google
 organic"). Before any spend, check each endpoint's input and price with
 `monid_inspect`. Both are free. Endpoint names change, so discover them each
@@ -95,9 +104,16 @@ used.
   `monid`, topic such as `seo-audit-acme-2026-11`). Size it from the
   `monid_inspect` prices multiplied by the planned number of calls. If none
   exists, `spend.py propose`, then stop for approval.
-- **Reserve and record.** `spend.py reserve` before every `monid_run`, and
-  `spend.py record` with the actual cost afterwards. A refusal means stop and
-  tell the user.
+- **Reserve, cap, record.** `spend.py reserve` before every `monid_run`.
+  Then `spend.py run-args --reservation <id>` gives the call's limits:
+  - `maxCost`: the reserved estimate;
+  - `idempotencyKey`: the reservation id, so a retry never pays twice;
+  - `tag`: the envelope id.
+
+  Afterwards, `spend.py record --reservation <id> --actual <cost> --run-id
+  <runId>`. With the CLI fallback, follow its rules in `docs/MONID.md`: there
+  is no cost cap, and never re-run a call that timed out. A refusal means stop
+  and tell the user.
 - **Confirm big fan-outs** before running them: a Maps rank grid (a 5×5 grid
   is 25 searches), many keywords × many locations, or a full crawl of a large
   site.

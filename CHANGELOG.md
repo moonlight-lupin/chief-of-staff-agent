@@ -1,5 +1,62 @@
 # Changelog
 
+## Unreleased
+
+### Monid as the preferred paid-data route
+
+- **Monid is the preferred route for DataForSEO** and the other paid data:
+  its MCP server first, the Monid CLI as a fallback. Other routes to the same
+  data are used only when the user names them. See the new `docs/MONID.md`.
+- **The Claude Code package ships `.mcp.json`** with Monid's server
+  (`https://mcp.monid.ai/v1`, OAuth sign-in in the browser). It holds only the
+  URL: no key, no token. Sign in once with `/mcp` → monid → Authenticate.
+- **New `chief_of_staff.py monid-setup`** prints the steps for the agent it
+  runs under, and writes nothing:
+  - **Hermes:** a `config.yaml` block with `auth: oauth` and
+    `trust: untrusted`, so Hermes asks before each paid run, plus
+    `hermes mcp login monid`.
+  - **Claude Code:** the bundled connection and `/mcp`.
+  - **Both:** the CLI fallback.
+- **New `spend.py run-args --reservation <id>`** turns a budget reservation
+  into the limits for `monid_run`:
+  - `maxCost`: the reserved estimate, refused before any charge if exceeded;
+  - `idempotencyKey`: the reservation id, so a retry returns the same run
+    instead of paying twice;
+  - `tag`: the envelope id.
+
+  The CLI has neither a cost cap nor a repeat key, so its argv comes with the
+  rules that replace them: run only within the reserved price, and never
+  re-run a call that timed out.
+- **`doctor`** reports whether the Monid CLI is installed. It never reads keys.
+- **Budget guard for Claude Code.** A PreToolUse hook
+  (`.claude-plugin/hooks.json`, `shared/scripts/monid_guard.py`) refuses any
+  `monid_run` on the plugin's own Monid connection unless both hold:
+  - its `idempotencyKey` names an open reservation on an approved, unexpired,
+    unexhausted USD `monid` envelope;
+  - its `maxCost` is within that reservation.
+
+  It fails closed: no venv or an error means no call. A Monid server you added
+  yourself is not affected.
+- **`spend.py run-args`** now also refuses an expired, exhausted, non-Monid or
+  non-USD envelope. Monid prices are in USD.
+- **`monid-setup`** detects a Hermes install from its home folder, and accepts
+  `--agent hermes|claude-code`.
+- **Monid sign-up links are the author's referral link**
+  (`https://monid.ai/?fpr=lim-79472a&fp_sid=cos`), disclosed every place they
+  appear: README, `docs/MONID.md`, `monid-setup` output and the catalog line.
+  - The author earns a commission from Monid's partner program on referred
+    accounts' spend for six months, at no extra cost to users.
+  - A plain `monid.ai` link is always offered.
+  - The code never touches the MCP connection or any API call, and doesn't
+    change which provider the plugin prefers.
+- **One reservation covers one `monid_run`.** Never release and re-reserve
+  after a timeout: look up the run by its tag first.
+- **Skills:**
+  - seo-tracker, prospecting and competitor-watch point at the preferred
+    route and `run-args`.
+  - news-monitoring can opt in to paid Monid news search under a monthly
+    envelope. Free `web_search` stays the default.
+
 ## v0.10.0 (beta) — Google Workspace MCP
 
 From 1 February 2027 Google's Workspace AI Tools Addendum requires AI agents to

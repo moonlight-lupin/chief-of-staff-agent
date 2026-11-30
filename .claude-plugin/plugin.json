@@ -20,5 +20,6 @@
     "knowledge-base",
     "research",
     "approval-gated"
-  ]
+  ],
+  "hooks": "./.claude-plugin/hooks.json"
 }

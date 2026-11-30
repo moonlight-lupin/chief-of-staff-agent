@@ -1721,6 +1721,11 @@ def cmd_capabilities(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_monid_setup(args: argparse.Namespace) -> int:
+    import monid_setup
+    return monid_setup.cli(args)
+
+
 def cmd_demo(args: argparse.Namespace) -> int:
     """Render the daily briefing from the bundled ``examples/`` sample data.
 
@@ -2314,6 +2319,11 @@ def build_parser() -> argparse.ArgumentParser:
     gs_out.add_argument("--summary", action="store_true", help="Human-readable table")
     group_summary.set_defaults(func=cmd_group_summary)
 
+    monid = sub.add_parser("monid-setup", help="How to connect Monid (paid data) in this agent; writes nothing")
+    monid.add_argument("--summary", action="store_true", help="Human-readable steps")
+    monid.add_argument("--agent", choices=["hermes", "claude-code"], help="Override agent detection")
+    monid.set_defaults(func=cmd_monid_setup)
+
     demo = sub.add_parser(
         "demo",
         help="Render the daily briefing from bundled sample data (no credentials/config)",
@@ -2416,7 +2426,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # Pure inspection / zero-config paths must NOT create runs or load company.yaml
     # (avoids recursion/noise and the scary "config not found" banner on `demo`).
-    if command in ("logs", "demo", "sync"):
+    if command in ("logs", "demo", "sync", "monid-setup"):
         try:
             return int(args.func(args))
         except BrokenPipeError:  # pragma: no cover

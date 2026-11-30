@@ -99,7 +99,10 @@ sized to the estimate, then stop for approval (`review_queue.py preview`, then
   --estimate <price from inspect> --endpoint <endpoint> --note "page 1"
 ```
 
-- **Exit 0:** call `monid_run`, poll if async, then record what it cost:
+- **Exit 0:** `spend.py run-args --reservation <id>` gives the limits. Call
+  `monid_run` with that `maxCost`, `idempotencyKey` and `tag` (Monid MCP,
+  preferred; CLI fallback rules in `docs/MONID.md`). Poll if async, then
+  record what it cost:
   `spend.py record --reservation <id> --actual <cost> --run-id <runId>`. On
   failure, record `--status failure` with the amount actually charged. The
   `--run-id` is required in practice: `ingest` refuses Monid data whose

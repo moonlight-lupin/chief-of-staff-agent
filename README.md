@@ -287,7 +287,7 @@ Read this before installing. Nothing below happens without your configuration, a
   - Composio (`backend.composio.dev`, `connect.composio.dev`);
   - your own DocuSeal server.
 
-  Prospecting, SEO and competitor watch call Monid through the agent's own connector, and only against budgets you approved. Notion is reached through the agent's own connector. Under the `agent` provider the plugin makes no workspace calls at all: the agent's connectors do.
+  Prospecting, SEO, competitor watch and (if you opt in) news monitoring call Monid through the agent itself, and only against budgets you approved. Monid's MCP server (`mcp.monid.ai`, OAuth sign-in) is preferred. The Monid CLI is the fallback. The Claude Code package's `.mcp.json` adds that server and holds only its URL. Once you sign in, the agent can see Monid's tools, but the plugin's hook refuses any paid `monid_run` on that connection that isn't inside an open budget reservation. Hermes users add it in `config.yaml`: see `chief_of_staff.py monid-setup` and [docs/MONID.md](docs/MONID.md). New to Monid? [Sign up here](https://monid.ai/?fpr=lim-79472a&fp_sid=cos). That is a referral link: the author earns a commission from Monid's partner program on referred accounts' spend in their first six months, at no extra cost to you. Or use [monid.ai](https://monid.ai) directly. Notion is reached through the agent's own connector. Under the `agent` provider the plugin makes no workspace calls at all: the agent's connectors do.
 - **Shell commands:**
   - `hermes cron create` / `hermes cron list` (installing and checking the scheduled briefings you approve);
   - `git` (only `sync push` / `sync status` for your private data repo);
