@@ -300,3 +300,17 @@ def test_gitignore_covers_secrets_and_state():
     text = (ROOT / ".gitignore").read_text()
     for entry in (".env", "*.db", "shared/config/company.yaml", "skills.local/"):
         assert entry in text
+
+
+def test_no_curl_pipe_to_shell_in_tracked_files():
+    """The Hermes catalog scan flags `curl … | sh` as caution: install steps download, then run."""
+    pattern = re.compile(r"(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b")
+    files = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    hits = []
+    for rel in files:
+        if not rel.endswith((".md", ".sh", ".py", ".yaml", ".yml", ".txt")) or rel == "tests/test_supply_chain.py":
+            continue
+        for n, line in enumerate((ROOT / rel).read_text(errors="ignore").splitlines(), 1):
+            if pattern.search(line):
+                hits.append(f"{rel}:{n}")
+    assert not hits, hits

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **README:** the growth section now introduces Monid, with a sign-up link and
+  `monid-setup`. The link is a disclosed referral link, with a plain
+  `monid.ai` alternative.
+- **Hermes scan back to `safe`:** the `gwscli` install step in
+  `docs/google-mcp-live-connection.md` downloads the installer before running
+  it, instead of piping `curl` into `bash`. A supply-chain test now refuses
+  such pipes in tracked files.
+- **Readiness assessment** updated for 0.10.5.
+
 ## v0.10.5 (beta) — Monid provider binding, multi-company config resolution
 
 Round-2 field feedback, all closed:

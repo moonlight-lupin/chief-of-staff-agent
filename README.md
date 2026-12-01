@@ -127,6 +127,8 @@ Running the business is half the job; finding the next customer is the other hal
 | **`deep-research`** | *"Research the market for X in depth"* | A cited report built in rounds, with quotes anchored to their sources. |
 | **`pipeline-manager`** + **`meeting-prep`** | *"Prep me for the call with PayFast"* | Approved prospects become pipeline deals; meeting prep pulls the deal, past threads, notes and research into one brief. |
 
+> **Paid data runs on [Monid](https://monid.ai/?fpr=lim-79472a&fp_sid=cos)**: one wallet for DataForSEO, company and contact search and news. New to Monid? [Sign up here](https://monid.ai/?fpr=lim-79472a&fp_sid=cos), then run `chief_of_staff.py monid-setup` to connect it ([docs/MONID.md](docs/MONID.md)). *This is a referral link: the author earns a commission from Monid's partner program on referred accounts' spend in their first six months, at no extra cost to you. Prefer no referral? Use [monid.ai](https://monid.ai) directly.*
+
 ```bash
 # Propose a budget once; the agent reserves against it before every paid call
 .venv/bin/python shared/scripts/spend.py propose --provider monid \
