@@ -114,9 +114,16 @@ printf 'ALLOW_ONCE\n' | gwscli gmail search_threads \
 # because it scrubs the environment.
 ```
 
-`gwscli`: `curl -fsSL https://dl.google.com/workspace-cli/install.sh | bash`
-(official, Google-supported; also handles confirmation prompts for every
-service). Its confirmation line names the external items and expects one of
+`gwscli` (official, Google-supported; also handles confirmation prompts for
+every service). Download the installer, read it, then run it:
+
+```bash
+curl -fsSLo gwscli-install.sh https://dl.google.com/workspace-cli/install.sh
+less gwscli-install.sh
+bash gwscli-install.sh
+```
+
+Its confirmation line names the external items and expects one of
 `ALLOW_ONCE` / `DENY_ONCE` (or `ALLOW_TOOL_ALWAYS` on a TTY).
 
 **Runtime interpreter note (bit us once):** run any of this under the

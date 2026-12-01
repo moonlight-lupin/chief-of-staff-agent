@@ -351,6 +351,15 @@ def test_referral_link_is_used_and_disclosed(path):
     assert _disclosed_near((ROOT / path).read_text(), REF)
 
 
+def test_readme_growth_section_points_to_monid_signup():
+    """The first place a reader meets Monid offers the sign-up link, disclosed, plus a plain alternative."""
+    text = (ROOT / "README.md").read_text()
+    section = text.split("## 📈 Skills that grow the business", 1)[1].split("\n## ", 1)[0]
+    assert REF in section and "https://monid.ai)" in section
+    assert _disclosed_near(section, REF)
+    assert "docs/MONID.md" in section
+
+
 def test_setup_output_carries_the_disclosed_link(monkeypatch, capsys):
     out = json.loads(_setup(monkeypatch, capsys))
     assert out["signup"]["url"] == REF
