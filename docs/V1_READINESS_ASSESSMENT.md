@@ -42,7 +42,7 @@ below.
 
 1. ~~**Run Hermes's validator at the release commit.**~~ **Done, 2026-12-01 at 0.10.5.**
    Validation passed and the scan verdict is `safe` (Hermes v0.23.1). At 0.10.5 a
-   `curl … | bash` install line in `docs/google-mcp-live-connection.md` had turned
+   `curl`-into-`bash` install line in `docs/google-mcp-live-connection.md` had turned
    the scan to `caution`; it now downloads, then runs, and a test keeps such lines
    out. The two `os.environ` snippets behind the 0.9.0 `caution` were rewritten. Paste the
    report into the catalog PR, and run it again for each release
