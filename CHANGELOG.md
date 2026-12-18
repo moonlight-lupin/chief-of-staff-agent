@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **`/cos approve` now carries the work on.** Before, it recorded the signed
+  approval and stopped: Hermes shows a slash command's reply only to the
+  user, so the agent never learnt anything had been approved and nothing ran.
+  Now a workspace action the gateway's own client can perform (Gmail,
+  Calendar, Drive, Contacts under `google_api`, `google_mcp`, `composio`,
+  `m365`) runs straight away through the same entry as `/cos confirm`, and
+  the reply says Done, Failed, or shows Google's question to answer with
+  `/cos confirm`. Anything else (the `agent` provider, non-workspace actions)
+  is handed to the agent: a new `approved_action_handoff` pre-LLM hook lists
+  approved, not-yet-run actions by id and type only, with the command for
+  each. Approval and execution remain separate audited states.
+
 ## v0.10.5 (beta) — Monid provider binding, multi-company config resolution
 
 Round-2 field feedback, all closed:

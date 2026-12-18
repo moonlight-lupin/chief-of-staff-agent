@@ -265,6 +265,13 @@ command for them, and never run `review_queue.py approve` yourself. The same
 holds for Google's prompt: the user answers it with `/<assistant name> confirm
 <id>`; you never type it.
 
+`/cos approve` runs a workspace action in the gateway straight away. What the
+gateway cannot run (agent-path writes, non-workspace actions) reaches you as a
+`[CoS] The user has already approved these actions` note at the start of your
+turn, with the command for each. Run them (`execute`, or `claim` → act →
+`record-execution`) before other work, and do not ask for approval again.
+An action listed as waiting on Google's confirmation is the user's to answer.
+
 ## Talking to the user
 
 - Show the summary, not the JSON.

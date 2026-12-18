@@ -695,13 +695,15 @@ def surface(cfg, client, monkeypatch):
 
 
 def _paused(cfg, surface, http, client):
+    """/cos approve runs the action at once; Google stops it and asks the user."""
     action = _create(cfg, "mail.send")        # what send_email.py prepare queues
-    assert "approved" in surface.cos_command(f"approve {action['id']} fine", platform="cli").lower()
-    action = _row(cfg, action)
     http.add(input_required())
     with patch("company_registry.preflight", return_value=(None, {})):
-        assert ax.run_approved(cfg, action, client, _send).stage == "confirm"
-    return action
+        out = surface.cos_command(f"approve {action['id']} fine", platform="cli")
+    assert "approved" in out.lower()
+    assert MESSAGE_TEXT in out and f"/cos confirm {action['id']} <n>" in out, out
+    assert _row(cfg, action)["state"] == "approved"
+    return _row(cfg, action)
 
 
 class TestCosConfirm:

@@ -902,6 +902,26 @@ def attachment_drive_suggestion(response: str = "", context: dict = None, **kwar
     return "\n".join(lines)
 
 
+# ── 10. Approved-action hand-off (pre_llm_call) ──────────────────────────────
+
+def approved_action_handoff(context: dict = None, **kwargs) -> Optional[str]:
+    """Tell the agent which approved actions are still waiting to run.
+
+    ``/cos approve`` replies to the user only: Hermes never shows a slash
+    command's reply to the agent. Whatever the gateway could not run itself
+    (agent-path writes, non-workspace actions) would otherwise wait forever.
+    """
+    if not _cos_skills_loaded(context):
+        return None
+    try:
+        import hermes_surface
+
+        config = hermes_surface._load_config()
+        return hermes_surface.approved_handoff(config) if config else None
+    except Exception:
+        return None
+
+
 # ── Registration helper ──────────────────────────────────────────────────────
 
 ALL_HOOKS = {
@@ -911,6 +931,7 @@ ALL_HOOKS = {
             ("company_context_primer", company_context_primer),
             ("deadline_urgency_injection", deadline_urgency_injection),
             ("wiki_context_injection", wiki_context_injection),
+            ("approved_action_handoff", approved_action_handoff),
             ("workflow_pointer_strip", pointer_strip),
         )
         if pair[1] is not None

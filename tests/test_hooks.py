@@ -684,7 +684,7 @@ class TestHookRegistration:
     def test_all_hooks_defined(self):
         from hooks import ALL_HOOKS
         total = sum(len(hooks) for hooks in ALL_HOOKS.values())
-        assert total == 12
+        assert total == 13
 
     def test_all_events_covered(self):
         from hooks import ALL_HOOKS
@@ -696,7 +696,7 @@ class TestHookRegistration:
 
     def test_pre_llm_call_has_two_hooks(self):
         from hooks import ALL_HOOKS
-        assert len(ALL_HOOKS["pre_llm_call"]) == 4
+        assert len(ALL_HOOKS["pre_llm_call"]) == 5
 
     def test_post_tool_call_has_two_hooks(self):
         from hooks import ALL_HOOKS

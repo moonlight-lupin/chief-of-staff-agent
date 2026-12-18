@@ -188,13 +188,13 @@ Under Hermes the plugin adds two kinds of commands. The agent gets tools to look
 /ada                        today's briefing
 /ada review                 what is waiting for your decision
 /ada preview <id>           what an action will do, to whom, and how it is reversed
-/ada approve <id> [reason]  approve it
+/ada approve <id> [reason]  approve it and run it
 /ada dismiss <id> <reason>  dismiss it
 ```
 
 The command follows `assistant.name`. The name must start with a letter and use only letters, digits, spaces, `-` or `_`, at most 32 characters, so it always makes a valid command. To rename, run `bootstrap.py --assistant-name Bea` and restart Hermes: `/bea` appears, and `/ada` only replies that it has been retired.
 
-Approving works from your own CLI, TUI or Desktop session. From a chat app (Telegram, Discord…), only people listed in `approvals.chat_approvers` can approve, so nobody else in a shared chat can approve anything. Execution stays where it was: an approved action is claimed and run, then audited.
+Approving works from your own CLI, TUI or Desktop session. From a chat app (Telegram, Discord…), only people listed in `approvals.chat_approvers` can approve, so nobody else in a shared chat can approve anything. Once you approve, the work carries on. A Gmail, Calendar, Drive or Contacts action that the plugin's own connection can perform runs straight away in the gateway, and the reply says whether it was done. If Google asks you to confirm first, the reply shows its question and you answer it with `/ada confirm <id> <n>`. Anything the gateway can't run itself, such as a write through the agent's own connectors (the `agent` provider), goes to the agent: it picks it up on your next message. Approval and execution stay two separate, audited steps.
 
 ---
 

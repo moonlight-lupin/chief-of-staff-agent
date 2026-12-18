@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -235,11 +236,17 @@ def surface(cfg, monkeypatch):
 def test_cos_approve_signs_in_the_gateway(cfg, surface, monkeypatch):
     surface.activate_gateway_signer(cfg)                    # what register() does in the gateway
     action = _new(cfg)
+    claimed = []
+    # /cos approve runs the action straight after signing (test_cos_approve_runs);
+    # here only the claim matters: the signed approval must be accepted by it.
+    monkeypatch.setattr(surface, "_execute_action",
+                        lambda c, aid, _confirmer: claimed.append(state_db.mark_executing(c, aid))
+                        or types.SimpleNamespace(ok=True, stage="done", error=""))
     out = surface.cos_command(f"approve {action['id']} fine", platform="cli")
     assert "approved" in out.lower()
     row = state_db.get_pending_action(cfg, action["id"])
-    assert row["state"] == "approved" and row["approval_signature"]
-    assert state_db.mark_executing(cfg, action["id"])["state"] == "executing"
+    assert row["approval_signature"]
+    assert claimed and claimed[0]["state"] == "executing"
 
 
 def test_cos_handler_called_outside_the_gateway_cannot_approve(cfg, surface, monkeypatch):
