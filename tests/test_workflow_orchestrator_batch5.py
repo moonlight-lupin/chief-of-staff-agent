@@ -38,7 +38,7 @@ from workflows import generate_skill_md, validate_workflow  # noqa: E402
 
 FROZEN = datetime(2026, 9, 20, 6, 17, tzinfo=timezone.utc)
 WORKFLOW_NAME_MAX = 32
-EXISTING_HOOK_COUNT = 10
+EXISTING_HOOK_COUNT = 11
 WIRED_HOOK_COUNT = EXISTING_HOOK_COUNT + 2
 REQUIRED_VERBS = frozenset(
     {
@@ -57,6 +57,7 @@ PRE_LLM_CALL_NAMES = [
     "company_context_primer",
     "deadline_urgency_injection",
     "wiki_context_injection",
+    "approved_action_handoff",
     "workflow_pointer_strip",
 ]
 POST_TOOL_CALL_NAMES = [

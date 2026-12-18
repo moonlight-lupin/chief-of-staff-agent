@@ -13,6 +13,10 @@ Audit) decides the split:
   ``approvals.chat_approvers`` (``{"telegram:<user id>": "<name>"}``).
   Everything else is refused: Hermes passes transport identity, not
   authorization, so a shared chat must never be able to approve.
+  After a signed approval the gateway runs what its own workspace client
+  can run, and hands the rest to the agent's next turn
+  (``approved_handoff``): Hermes never shows a slash command's reply to the
+  agent, so without that the approved work would just wait.
 * ``confirm`` answers Google's own confirmation prompt (provider
   ``google_mcp``) for an approved action that is waiting on it. It is
   authorised exactly like ``approve``, runs only in the gateway process, and
@@ -211,7 +215,7 @@ def _usage(command: str) -> str:
     return (f"{c}                       today's briefing\n"
             f"{c} review                what is waiting for your decision\n"
             f"{c} preview <id>          what an action will do, to whom, and how it is reversed\n"
-            f"{c} approve <id> [reason] approve it (your own sessions or listed chat approvers)\n"
+            f"{c} approve <id> [reason] approve and run it (your own sessions or listed chat approvers)\n"
             f"{c} dismiss <id> <reason> dismiss it\n"
             f"{c} confirm <id>          show Google's confirmation question for an approved action\n"
             f"{c} confirm <id> <n>      answer it with choice n (same people as approve)\n"
@@ -326,20 +330,126 @@ def _decide(config: Any, decision: str, action_id: str, approver: str, reason: s
         done = dismiss_pending_action(config, action_id, reason=reason, approver=approver, signature=signature)
     if done:
         verb = "Approved" if decision == "approve" else "Dismissed"
-        return f"{verb} {action_id}: {action.get('summary') or action.get('type')}"
+        head = f"{verb} {action_id}: {action.get('summary') or action.get('type')}"
+        if decision == "approve":
+            return head + "\n" + _carry_on(config, action_id, command)
+        return head
     current = get_pending_action(config, action_id) or {}
     return (f"Not {decision}d: {action_id} is {current.get('state', 'unknown')} "
             f"(only requested actions can be {decision}d; an expired one needs a new proposal).")
 
 
-def _execute_action(config: Any, action_id: str, confirmer: Any) -> Any:
-    """The programmatic execution entry (webhook_events.execute_action), in-process."""
+def _webhook_events() -> Any:
     doc_scripts = PLUGIN_ROOT / "skills" / "document-preparer" / "scripts"
     if str(doc_scripts) not in sys.path:
         sys.path.insert(0, str(doc_scripts))
-    from webhook_events import execute_action
+    import webhook_events
 
-    return execute_action(config, action_id, confirmer=confirmer)
+    return webhook_events
+
+
+def _execute_action(config: Any, action_id: str, confirmer: Any) -> Any:
+    """The programmatic execution entry (webhook_events.execute_action), in-process."""
+    return _webhook_events().execute_action(config, action_id, confirmer=confirmer)
+
+
+# ------------------------------------------------------- after an approval
+#
+# Hermes shows a slash command's reply to the user and never passes it to the
+# agent. So an approval that only recorded itself left everyone waiting: the
+# agent never heard of it. After a signed approval the gateway therefore runs
+# what it can run itself, and hands the rest to the agent's next turn
+# (approved_handoff, injected by the approved_action_handoff hook).
+
+
+def _gateway_runs(action: Mapping[str, Any]) -> bool:
+    """Can this process's own workspace client perform the action?
+
+    Not under the ``agent`` provider (the agent writes with its own
+    connectors, after ``claim``), and only for the workspace types the
+    programmatic entry dispatches.
+    """
+    if str(action.get("provider") or "") == "agent":
+        return False
+    events = _webhook_events()
+    return events.dispatch_key(str(action.get("type") or "")) in events.DISPATCHABLE_TYPES
+
+
+def _assistant(config: Mapping[str, Any]) -> str:
+    raw = str(((config or {}).get("assistant") or {}).get("name") or "").strip()
+    try:
+        from config_loader import is_default_assistant_name
+
+        return "the assistant" if not raw or is_default_assistant_name(raw) else raw
+    except Exception:
+        return "the assistant"
+
+
+def _carry_on(config: Any, action_id: str, command: str) -> str:
+    """Run a just-approved action in the gateway, or hand it to the agent."""
+    from google_confirmation import get_prompt, render
+    from state_db import get_pending_action
+
+    action = get_pending_action(config, action_id) or {}
+    if not _gateway_runs(action):
+        return (f"{_assistant(config)} runs this one with its own connectors: it will pick it up on your "
+                f"next message (say \"go\" to start it now).")
+    out = _execute_action(config, action_id, None)
+    if out.ok:
+        return "Done: it ran."
+    if out.stage == "confirm":
+        prompt = get_prompt(config, action_id)
+        lead = "Google is asking you to confirm before it runs. Nothing was sent yet."
+        return lead + ("\n" + render(prompt, footer=f"Answer with /{command} confirm {action_id} <n>")
+                       if prompt else f" /{command} confirm {action_id} shows the question.")
+    state = (get_pending_action(config, action_id) or {}).get("state")
+    if state == "approved":
+        return (f"Not run yet: {out.error}. It stays approved; once that is fixed, {_assistant(config)} "
+                f"will run it on your next message.")
+    return (f"It failed: {out.error}. A failed action is final, because it may already have happened: "
+            f"check the provider (e.g. Sent mail) before you queue a new proposal.")
+
+
+def approved_handoff(config: Any) -> str | None:
+    """Tell the agent which approved actions are waiting, and how to run each.
+
+    Ids and types only: an action's summary and payload can come from outside
+    content, so they are never put in front of the model here.
+    """
+    from google_confirmation import get_prompt
+    from state_db import list_pending_actions
+
+    try:
+        approved = list_pending_actions(config, state="approved", include_expired=False)
+    except Exception:
+        return None
+    run, google = [], []
+    for action in approved:
+        action_id = _valid_id(action.get("id"))
+        if action_id is None:
+            continue
+        kind = _valid_id(action.get("type")) or "action"
+        if get_prompt(config, action_id):
+            google.append(f"{action_id} ({kind})")
+        elif str(action.get("provider") or "") == "agent":
+            run.append(f"- {action_id} ({kind}): python shared/scripts/review_queue.py claim --action-id "
+                       f"{action_id}, perform exactly that with your connector, then record-execution")
+        else:
+            run.append(f"- {action_id} ({kind}): python shared/scripts/review_queue.py execute --action-id "
+                       f"{action_id}")
+    if not run and not google:
+        return None
+    lines = []
+    if run:
+        lines.append("[CoS] The user has already approved these actions (signed, with /cos approve) and they "
+                     "have not run yet. Do not ask for approval again: run each one now, before other work, "
+                     "and report the outcome.")
+        lines.extend(run)
+    if google:
+        lines.append("[CoS] Waiting on Google's confirmation, which only the user answers: "
+                     + ", ".join(google) + ". Show the preview and tell them to use "
+                     + " / ".join(f"/cos confirm {g.split(' ')[0]}" for g in google) + ".")
+    return "\n".join(lines)
 
 
 def _audit_confirm(config: Any, action_id: str, approver: str, choice: str, answered: bool,

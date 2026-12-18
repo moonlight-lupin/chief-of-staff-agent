@@ -708,7 +708,7 @@ def test_hooks_import_survives_poisoned_workflow_hooks():
     try:
         hooks_mod = importlib.import_module("hooks")
         total = sum(len(items) for items in hooks_mod.ALL_HOOKS.values())
-        assert total == 10
+        assert total == 11
         names = [name for items in hooks_mod.ALL_HOOKS.values() for name, _cb in items]
         assert "company_context_primer" in names
         assert "workflow_pointer_strip" not in names
@@ -1460,7 +1460,7 @@ def test_hooks_poisoned_workflow_hooks_records_diagnostic():
         with redirect_stdout(buf), redirect_stderr(err):
             hooks_mod = importlib.import_module("hooks")
         total = sum(len(items) for items in hooks_mod.ALL_HOOKS.values())
-        assert total == 10
+        assert total == 11
         diagnostic = (err.getvalue() + buf.getvalue()).lower()
         assert "workflow_hooks" in diagnostic
     finally:
