@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.10.6 (beta) — /cos approve runs the approved work
 
 - **`/cos approve` now carries the work on.** Before, it recorded the signed
   approval and stopped: Hermes shows a slash command's reply only to the
